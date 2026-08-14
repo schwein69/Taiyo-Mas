@@ -47,7 +47,8 @@ class HouseGridImpl(
         }
     }
 
-    override fun balanceEvCharging(pvAvailableKw: Double, batteryAvailableKw: Double, isCarPluggedIn: Boolean) {
+
+    override fun balanceEvCharging(pvAvailableKw: Double, isCarPluggedIn: Boolean) {
         if (!isCarPluggedIn || isBlackout || areLoadsDisconnected) {
             evChargerKw = 0.0
             return

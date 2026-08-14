@@ -1,5 +1,6 @@
 package environment
 
+import TaiyoEnvironment
 import jason.asSyntax.ASSyntax
 import jason.asSyntax.Literal
 import jason.asSyntax.Structure

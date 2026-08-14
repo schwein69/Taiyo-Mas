@@ -231,7 +231,7 @@ class TaiyoEnvironment : Environment() {
                 }
 
                 model.house.simulateOccupantBehavior()
-                model.house.balanceEvCharging(model.currentPvFlow, model.battery.currentChargeKw, model.car.isPluggedIn)
+                model.house.balanceEvCharging(model.currentPvFlow, model.car.isPluggedIn)
 
                 when (evChargeOverride) {
                     EvChargeOverride.PAUSED -> {

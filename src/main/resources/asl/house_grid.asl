@@ -5,7 +5,6 @@ loads(connected).
 car(charging).
 battery(ok).
 
-
 +blackout_active
     <-  -+grid_status(blackout);
         .print("[HOUSE_GRID] ALLARME: Rilevato Blackout della rete elettrica esterna");
@@ -136,7 +135,7 @@ battery(ok).
        pause_ev_charging.
 
 +!do_action(force_grid_charging)
-    <- .print("      -> [Hardware] Abilito il prelievo forzato dalla rete verso la batteria.");
+    <- .print("      -> [Hardware] Abilito il prelievo forzato dalla rete per la ricarica auto.");
        force_grid_charging.
 
 +!do_action(set_selling_mode)
@@ -145,7 +144,6 @@ battery(ok).
 
 +!do_action(Other)
     <- .print("[HOUSE_GRID] AVVISO: azione '", Other, "' non gestita localmente, ignorata.").
-
 
 +system_mode(balanced) : active_mode(M) & M \== balanced
     <-  -+active_mode(balanced);
@@ -163,13 +161,10 @@ battery(ok).
         .broadcast(tell, operation_mode(selling)).
 
 
-+!disconnect_loads[source(battery)]
-    <-  .print("[HOUSE_GRID] Ricevuta richiesta da battery: stacco i carichi.");
-        !do_action(disconnect_loads).
-
-+!charge_from_grid[source(battery)]
-    <-  .print("[HOUSE_GRID] Ricevuta richiesta da battery: prelevo energia dalla rete per ricaricarla.");
-        !do_action(force_grid_charging).
++!protect_battery[source(battery)]
+    <-  .print("[HOUSE_GRID] Ricevuta richiesta da battery: riduco i consumi per proteggerla.");
+        !do_action(disconnect_loads);
+        !do_action(pause_ev_charging).
 
 +car_is_full[source(car)]
     <-  .print("[HOUSE_GRID] L'auto è carica. Attivo modalità di Vendita!");

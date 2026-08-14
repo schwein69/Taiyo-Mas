@@ -13,7 +13,7 @@ interface HouseGrid {
     val currentConsumptionKw: Double
 
     fun simulateOccupantBehavior()
-    fun balanceEvCharging(pvAvailableKw: Double, batteryAvailableKw: Double, isCarPluggedIn: Boolean)
+    fun balanceEvCharging(pvAvailableKw: Double, isCarPluggedIn: Boolean)
     fun checkOverload(pvAvailableKw: Double, batteryAvailableKw: Double)
     fun interactWithGrid(netPowerKw: Double, deltaTimeHours: Double)
     fun disconnectFromGrid()
