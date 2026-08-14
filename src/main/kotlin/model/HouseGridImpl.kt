@@ -53,7 +53,7 @@ class HouseGridImpl(
             return
         }
 
-        val totalPowerAvailable = contractualGridPowerKw + pvAvailableKw + batteryAvailableKw
+        val totalPowerAvailable = contractualGridPowerKw + pvAvailableKw
         val powerLeftForEv = totalPowerAvailable - (essentialLoadKw + variableLoadKw)
 
         evChargerKw = if (powerLeftForEv > 0) minOf(powerLeftForEv, 7.4) else 0.0

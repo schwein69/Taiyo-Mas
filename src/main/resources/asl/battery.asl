@@ -1,79 +1,82 @@
-car_state(disconnected).
-charge_level(ok).
 grid_status(connected).
+battery_state(ok).
 current_mode(balanced).
 
-// GESTIONE COLLEGAMENTO FISICO E BATTERIA (SoC)
+/* =========================
+   GESTIONE STATO DI CARICA (SoC)
+   ========================= */
 
-+car_plugged_in
-    <-  -+car_state(connected);
-        .print("[CAR] Auto collegata alla presa domestica.");
-        !check_charging.
++battery_soc(V) : V >= 20 & not battery_state(ok)
+    <-  -+battery_state(ok);
+        .print("[BATTERY] SoC attuale: ", V, "% - Livello sicuro.");
+        .send(house_grid, tell, battery_status(ok));
+        !do_action(battery_resume).
 
-+car_unplugged
-    <-  -+car_state(disconnected);
-        .print("[CAR] Auto scollegata.");
-        !do_action(stop_charging).
++battery_soc(V) : V < 20 & not battery_state(critical)
+    <-  -+battery_state(critical);
+        .print("[BATTERY] ALLARME: SoC critico (", V, "%)! Proteggo l'accumulo residuo.");
+        .send(house_grid, tell, battery_status(critical));
+        !do_action(battery_standby);
+        .print("      [Richiesta] Chiedo a house_grid di ridurre i consumi in mia vece.");
+        .send(house_grid, achieve, protect_battery).
 
-+car_soc(V) : V < 80 & car_state(connected) & charge_level(ok)
-    <-  -+charge_level(low);
-        .print("[CAR] Livello batteria auto al ", V, "%. Necessaria ricarica.");
-        !check_charging.
++battery_soc(_)
+    <-  true.
 
-+car_soc(V) : V >= 80 & car_state(connected) & charge_level(low)
-    <-  -+charge_level(ok);
-        .print("[CAR] Livello batteria auto al ", V, "%. Ricarica completata.");
-        !do_action(stop_charging).
+/* =========================
+   GESTIONE DEL FLUSSO ENERGETICO
+   ========================= */
 
++battery_flow(charging)    <- .print("[BATTERY] Flusso: IN CARICA.").
++battery_flow(discharging) <- .print("[BATTERY] Flusso: IN SCARICA.").
++battery_flow(idle)        <- .print("[BATTERY] Flusso: FERMO.").
 
-// REAZIONE ALLE INFORMAZIONI DEGLI AGENTI
+/* =========================
+   REAZIONE ALLA RETE
+   ========================= */
 
-//  Reazione Autonoma alla Rete
 +grid_status(blackout)[source(A)]
     <-  -+grid_status(blackout);
-        .print("[CAR] Messaggio da ", A, ": BLACKOUT RILEVATO!");
-        .print("[CAR] Sospendo immediatamente la ricarica.");
-        !do_action(stop_charging).
+        .print("[BATTERY] Messaggio da ", A, ": BLACKOUT RILEVATO.");
+        .print("[BATTERY] Entro in modalità STANDBY.");
+        !do_action(battery_standby).
 
 +grid_status(connected)[source(A)]
     <-  -+grid_status(connected);
-        .print("[CAR] Messaggio da ", A, ": Rete ripristinata.");
-        !check_charging. // Valuta se riprendere a caricare
+        .print("[BATTERY] Messaggio da ", A, ": Rete ripristinata.");
+        .print("[BATTERY] Ritorno operativa.");
+        !do_action(battery_resume).
 
-// --- Reazione Autonoma alle Strategie ---
-+operation_mode(selling)[source(house_grid)]
-    <-  -+current_mode(selling);
-        .print("[CAR] House Grid avvisa: modalità SELLING.");
-        .print("[CAR] Metto in pausa la ricarica per favorire la vendita del solare in rete.");
-        !do_action(stop_charging).
+/* =========================
+   REAZIONE ALLE STRATEGIE
+   ========================= */
 
-+operation_mode(balanced)[source(house_grid)]
-    <-  -+current_mode(balanced);
-        .print("[CAR] House Grid avvisa: modalità BALANCED. Riprendo la normale gestione.");
-        !check_charging.
-
-+operation_mode(direct)[source(house_grid)]
++operation_mode(direct)[source(house_grid)] : not current_mode(direct)
     <-  -+current_mode(direct);
-        .print("[CAR] House Grid avvisa: modalità DIRECT.");
-        !do_action(stop_charging).
+        .print("[BATTERY] House Grid avvisa: modalità DIRECT. Entro in standby.");
+        !do_action(battery_standby).
 
++operation_mode(balanced)[source(house_grid)] : not current_mode(balanced)
+    <-  -+current_mode(balanced);
+        .print("[BATTERY] House Grid avvisa: modalità BALANCED. Torno operativa.");
+        !do_action(battery_resume).
 
-// LOGICA DI DECISIONE INTERNA
++operation_mode(selling)[source(house_grid)] : not current_mode(selling)
+    <-  -+current_mode(selling);
+        .print("[BATTERY] House Grid avvisa: modalità SELLING. Pronta a scaricare verso la rete.");
+        !do_action(battery_resume).
 
-// Valuta se ci sono le condizioni per caricare
-+!check_charging : charge_level(low) & grid_status(connected) & current_mode(M) & M \== selling & M \== direct & car_state(connected)
-    <- .print("[CAR] Avvio la ricarica intelligente.");
-       !do_action(start_charging).
+/* =========================
+   AZIONI HARDWARE LOCALI
+   ========================= */
 
-// Piano di fallback: se le condizioni non sono soddisfatte, non fare nulla
-+!check_charging
-    <- .print("[CAR] Condizioni non adatte alla ricarica in questo momento. Resto in pausa.").
++!do_action(battery_standby)
+    <-  .print("      -> [Hardware] Batteria in STANDBY.");
+        battery_standby.
 
++!do_action(battery_resume)
+    <-  .print("      -> [Hardware] Batteria operativa .");
+        battery_resume.
 
-+!do_action(start_charging)
-    <- .print("      -> [Hardware] Attivazione ricarica auto");
-       resume_ev_charging. // Coincide con il functor actResumeEvCharging dell'Environment
-
-+!do_action(stop_charging)
-    <- .print("      -> [Hardware] Sospensione ricarica auto");
-       pause_ev_charging.  // Coincide con il functor actPauseEvCharging dell'Environment
++!do_action(Other)
+    <-  .print("[BATTERY] AVVISO: azione '", Other, "' non gestita localmente, ignorata.").

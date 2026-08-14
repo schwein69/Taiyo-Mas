@@ -101,7 +101,7 @@ class TaiyoEnvironment : Environment() {
             actPauseEvCharging.functor -> {
                 evChargeOverride = EvChargeOverride.PAUSED
                 model.car.isCharging = false
-                logger.info("[$agName] executed pause_ev_charging. Ricarica sospesa dal Planner.")
+                logger.info("[$agName] executed pause_ev_charging. Ricarica sospesa.")
                 result = true
             }
             actResumeEvCharging.functor -> {
@@ -112,7 +112,7 @@ class TaiyoEnvironment : Environment() {
             }
             actThrottle_ev_charging.functor -> {
                 evChargeOverride = EvChargeOverride.THROTTLED
-                logger.info("[$agName] executed throttle_ev_charging. Ricarica limitata (Antiblackout)")
+                logger.info("[$agName] executed throttle_ev_charging. Ricarica limitata")
                 result = true
             }
             actForceGridCharging.functor -> {

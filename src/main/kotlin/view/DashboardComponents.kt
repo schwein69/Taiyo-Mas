@@ -109,14 +109,14 @@ fun HouseGridCard(model: Taiyo) {
 fun ControlsCard(model: Taiyo) {
     Card(modifier = Modifier.fillMaxWidth(), elevation = 4.dp) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("Comandi Utente (Simulazione)", fontWeight = FontWeight.Bold)
+            Text("Comandi", fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             // Pulsante Blackout
             Button(
                 onClick = { model.house.isBlackout = !model.house.isBlackout },
                 colors = ButtonDefaults.buttonColors(backgroundColor = if (model.house.isBlackout) Color.Green else Color.Red)
             ) {
-                Text(if (model.house.isBlackout) "Ripristina Rete (Fine Blackout)" else "Simula BLACKOUT", color = Color.White)
+                Text(if (model.house.isBlackout) "Ripristina Rete" else "Simula BLACKOUT", color = Color.White)
             }
 
             Spacer(modifier = Modifier.height(16.dp))
