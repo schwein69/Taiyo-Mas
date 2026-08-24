@@ -33,7 +33,7 @@ class HouseGridImpl(
         get() {
             if (isBlackout) return 0.0
             return if (areLoadsDisconnected) {
-                essentialLoadKw
+                essentialLoadKw + evChargerKw
             } else {
                 essentialLoadKw + variableLoadKw + evChargerKw
             }
@@ -49,7 +49,7 @@ class HouseGridImpl(
 
 
     override fun balanceEvCharging(pvAvailableKw: Double, isCarPluggedIn: Boolean) {
-        if (!isCarPluggedIn || isBlackout || areLoadsDisconnected) {
+        if (!isCarPluggedIn || isBlackout) {
             evChargerKw = 0.0
             return
         }
@@ -90,7 +90,6 @@ class HouseGridImpl(
     override fun disconnectNonEssentialLoads() {
         areLoadsDisconnected = true
         variableLoadKw = 0.0
-        evChargerKw = 0.0
     }
 
     override fun reconnectLoads() {

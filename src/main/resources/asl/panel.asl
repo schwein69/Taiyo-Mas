@@ -5,7 +5,8 @@ current_routing(balanced).
 // RICEZIONE METEO DALL'AGENTE WEATHER
 
 +weather(W)[source(weather)] : not current_weather(W)
-    <-  -+current_weather(W);
+    <-  -current_weather(_);
+        +current_weather(W);
         .print("[PANEL] Rilevato cambio meteo: ", W);
         !evaluate_weather_impact.
 
@@ -16,12 +17,14 @@ current_routing(balanced).
 
 +!evaluate_weather_impact : current_weather(night) & inverter_state(active)
     <-  .print("[PANEL] È notte: produzione nulla. Metto l'inverter in STANDBY.");
-        -+inverter_state(standby);
+        -inverter_state(_);
+        +inverter_state(standby);
         !do_action(panel_standby).
 
 +!evaluate_weather_impact : current_weather(sunny) & inverter_state(standby) & not grid_status(blackout)
     <-  .print("[PANEL] È tornato il sole e la rete è attiva: riaccendo l'inverter!");
-        -+inverter_state(active);
+        -inverter_state(_);
+        +inverter_state(active);
         !do_action(panel_resume).
 
 // Maltempo diviso in due regole per evitare crash del parser sull'operatore OR

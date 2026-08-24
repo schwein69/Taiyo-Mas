@@ -74,12 +74,15 @@ battery(ok).
 
 
 +battery_status(critical)[source(A)] : not battery(low)
-    <-  -+battery(low);
+    <-  -battery(_);
+        +battery(low);
         .print("[HOUSE_GRID] L'agente ", A, " segnala batteria in stato CRITICO.").
 
 +battery_status(ok)[source(A)] : not battery(ok)
-    <-  -+battery(ok);
-        .print("[HOUSE_GRID] L'agente ", A, " segnala batteria tornata a livelli normali.").
+    <-  -battery(_);
+        +battery(ok);
+        .print("[HOUSE_GRID] L'agente ", A, " segnala batteria tornata a livelli normali.");
+        !do_action(reconnect_loads).
 
 +weather_status(night) : battery(low) & car(charging)
     <-  .print("[HOUSE_GRID] ATTENZIONE: È notte e la batteria è in stato critico!");
@@ -163,8 +166,7 @@ battery(ok).
 
 +!protect_battery[source(battery)]
     <-  .print("[HOUSE_GRID] Ricevuta richiesta da battery: riduco i consumi per proteggerla.");
-        !do_action(disconnect_loads);
-        !do_action(pause_ev_charging).
+        !do_action(disconnect_loads).
 
 +car_is_full[source(car)]
     <-  .print("[HOUSE_GRID] L'auto è carica. Attivo modalità di Vendita!");

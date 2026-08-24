@@ -252,17 +252,12 @@ class TaiyoEnvironment : Environment() {
                 val netFlow = model.currentPvFlow - model.house.currentConsumptionKw
 
                 if (netFlow > 0) {
-                    if (batteryOverride != BatteryOverride.STANDBY) {
-                        val chargeBefore = model.battery.currentChargeKw
-                        model.battery.charge(netFlow)
-                        val absorbed = model.battery.currentChargeKw - chargeBefore
+                    val chargeBefore = model.battery.currentChargeKw
+                    model.battery.charge(netFlow)
+                    val absorbed = model.battery.currentChargeKw - chargeBefore
 
-                        model.currentBatteryFlow = absorbed
-                        model.currentGridFlow = netFlow - absorbed
-                    } else {
-                        model.currentBatteryFlow = 0.0
-                        model.currentGridFlow = netFlow
-                    }
+                    model.currentBatteryFlow = absorbed
+                    model.currentGridFlow = netFlow - absorbed
 
                 } else {
                     val needed = abs(netFlow)
@@ -276,12 +271,12 @@ class TaiyoEnvironment : Environment() {
                         val stillNeeded = needed - provided
                         model.currentGridFlow = -stillNeeded
                         if (stillNeeded > 0) {
-                            model.house.interactWithGrid(stillNeeded, deltaTimeHours)
+                            model.house.interactWithGrid(-stillNeeded, deltaTimeHours)
                         }
                     } else if (batteryOverride == BatteryOverride.STANDBY && model.house.isGridConnected) {
                         model.currentBatteryFlow = 0.0
                         model.currentGridFlow = -needed
-                        model.house.interactWithGrid(needed, deltaTimeHours)
+                        model.house.interactWithGrid(-needed, deltaTimeHours)
                     } else {
                         model.currentBatteryFlow = 0.0
                         model.currentGridFlow = 0.0
