@@ -8,7 +8,8 @@ current_mode(balanced).
 +car_plugged_in : not car_state(connected)
     <-  -car_state(_);
         +car_state(connected);
-        .print("[CAR] Auto collegata alla presa domestica.").
+        .print("[CAR] Auto collegata alla presa domestica.");
+        !check_charging.
 
 +car_plugged_in : car_state(connected)
     <-  true.
@@ -17,7 +18,7 @@ current_mode(balanced).
     <-  -car_state(_);
         +car_state(disconnected);
         .print("[CAR] Auto scollegata.");
-        !do_action(stop_charging);
+        !do_action(reset_ev_override);
         if (trip_requested) {
             .print("[CAR] Viaggio in sospeso rilevato: avvio ora che l'auto è scollegata.");
             !do_action(simulate_trip);
@@ -38,7 +39,6 @@ current_mode(balanced).
 
 
 // Gestione Livello Batteria (tre soglie: critical < 15% | low 15-79% | ok >= 80%)
-
 
 +car_soc(V) : V < 15 & not charge_level(critical)
     <-  -charge_level(_);
@@ -68,37 +68,38 @@ current_mode(balanced).
 
 // REAZIONE ALLE INFORMAZIONI DEGLI AGENTI
 
-+grid_status(blackout)[source(A)] : not grid_status(blackout)
-    <-  -grid_status(_);
-        +grid_status(blackout);
-        .print("[CAR] Messaggio da ", A, ": BLACKOUT RILEVATO!");
-        .print("[CAR] Sospendo immediatamente la ricarica.");
-        !do_action(stop_charging).
++grid_status(G)[source(A)]
+    <-  -grid_status(_)[source(A)];
+        if (not grid_status(G)) {
+            -grid_status(_);
+            +grid_status(G);
+            if (G == blackout) {
+                .print("[CAR] Messaggio da ", A, ": BLACKOUT RILEVATO!");
+                .print("[CAR] Sospendo immediatamente la ricarica.");
+                !do_action(stop_charging);
+            } else {
+                .print("[CAR] Messaggio da ", A, ": Rete ripristinata.");
+                !check_charging;
+            };
+        }.
 
-+grid_status(connected)[source(A)] : not grid_status(connected)
-    <-  -grid_status(_);
-        +grid_status(connected);
-        .print("[CAR] Messaggio da ", A, ": Rete ripristinata.");
-        !check_charging.
-
-+operation_mode(selling)[source(house_grid)] : not current_mode(selling)
-    <-  -current_mode(_);
-        +current_mode(selling);
-        .print("[CAR] House Grid avvisa: modalità SELLING.");
-        .print("[CAR] Metto in pausa la ricarica per favorire la vendita del solare in rete.");
-        !do_action(stop_charging).
-
-+operation_mode(balanced)[source(house_grid)] : not current_mode(balanced)
-    <-  -current_mode(_);
-        +current_mode(balanced);
-        .print("[CAR] House Grid avvisa: modalità BALANCED. Riprendo la normale gestione.");
-        !check_charging.
-
-+operation_mode(direct)[source(house_grid)] : not current_mode(direct)
-    <-  -current_mode(_);
-        +current_mode(direct);
-        .print("[CAR] House Grid avvisa: modalità DIRECT.");
-        !do_action(stop_charging).
++operation_mode(M)[source(house_grid)]
+    <-  -operation_mode(_)[source(house_grid)];
+        if (not current_mode(M)) {
+            -current_mode(_);
+            +current_mode(M);
+            if (M == selling) {
+                .print("[CAR] House Grid avvisa: modalità SELLING.");
+                .print("[CAR] Metto in pausa la ricarica per favorire la vendita del solare in rete.");
+                !do_action(stop_charging);
+            } elif (M == direct) {
+                .print("[CAR] House Grid avvisa: modalità DIRECT.");
+                !do_action(stop_charging);
+            } elif (M == balanced) {
+                .print("[CAR] House Grid avvisa: modalità BALANCED. Riprendo la normale gestione.");
+                !check_charging;
+            };
+        }.
 
 
 // LOGICA DI DECISIONE INTERNA
@@ -128,3 +129,7 @@ current_mode(balanced).
 +!do_action(simulate_trip)
     <- .print("      -> [Hardware] Simulazione viaggio in corso, consumo batteria auto.");
        simulate_trip.
+
++!do_action(reset_ev_override)
+    <- .print("      -> [Hardware] Nessuna auto collegata: reset stato ricarica.");
+       reset_ev_override.

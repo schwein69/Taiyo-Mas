@@ -62,7 +62,7 @@ fun CarCard(model: Taiyo) {
             Text("In Ricarica: ${if (model.car.isCharging) "SÌ" else "NO"}")
 
             Spacer(modifier = Modifier.height(8.dp))
-            Text("SoC: ${model.car.soc}%")
+            Text("SoC: ${model.car.soc}% (${String.format("%.2f", model.car.currentChargeKwh)} kWh su ${String.format("%.1f", model.car.batteryCapacityKwh)} kWh)")
             LinearProgressIndicator(
                 progress = model.car.soc / 100f,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)

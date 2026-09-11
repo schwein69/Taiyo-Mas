@@ -10,7 +10,6 @@ import java.util.logging.Logger
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import model.Mode.*
-import kotlin.random.Random
 
 enum class EvChargeOverride {
     NORMAL,
@@ -60,6 +59,7 @@ class TaiyoEnvironment : Environment() {
         val actThrottle_ev_charging: Literal = Literal.parseLiteral("throttle_ev_charging")
         val actUnplugCar: Literal = Literal.parseLiteral("unplug_car")
         val actSimulateTrip: Literal = Literal.parseLiteral("simulate_trip")
+        val actResetEvOverride: Literal = Literal.parseLiteral("reset_ev_override")
     }
 
     private lateinit var logger: Logger
@@ -131,6 +131,7 @@ class TaiyoEnvironment : Environment() {
             }
             actUnplugCar.functor -> result = executeUnplugCar(agName)
             actSimulateTrip.functor -> result = executeSimulateTrip(agName)
+            actResetEvOverride.functor -> result = executeResetEvOverride(agName)
 
             else -> {
                 System.err.println("Unknown action: $action by agent $agName")
@@ -206,7 +207,15 @@ class TaiyoEnvironment : Environment() {
         return try {
             model.car.drive()
             model.car.clearTripRequest()
-            logger.info("[$agentName] executed simulate_trip. Viaggio simulato: consumati 4.0 kWh. Nuovo SoC auto: ${model.car.soc}%.")
+            logger.info("[$agentName] executed simulate_trip. Viaggio simulato. Nuovo SoC auto: ${model.car.soc}%.")
+            true
+        } catch (_: Exception) { false }
+    }
+
+    private fun executeResetEvOverride(agentName: String): Boolean {
+        return try {
+            evChargeOverride = EvChargeOverride.NORMAL
+            logger.info("[$agentName] executed reset_ev_override. Nessuna auto collegata")
             true
         } catch (_: Exception) { false }
     }

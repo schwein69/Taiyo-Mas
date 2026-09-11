@@ -1,9 +1,14 @@
 grid_status(connected).
 active_mode(balanced).
+current_weather(unknown).
 
 loads(connected).
 car(charging).
 battery(ok).
+
+/* =========================================================
+   GESTIONE BLACKOUT/RIPRISTINO RETE ESTERNA (Planner STRIPS)
+   ========================================================= */
 
 +blackout_active
     <-  -+grid_status(blackout);
@@ -84,19 +89,29 @@ battery(ok).
         .print("[HOUSE_GRID] L'agente ", A, " segnala batteria tornata a livelli normali.");
         !do_action(reconnect_loads).
 
-+weather_status(night) : battery(low) & car(charging)
-    <-  .print("[HOUSE_GRID] ATTENZIONE: È notte e la batteria è in stato critico!");
-        .print("[HOUSE_GRID] Chiedo al Planner STRIPS come proteggere l'accumulo...");
+// RICEZIONE METEO
 
-        planning.CalculatePlan("house_grid",
-            ["night_time", "battery_low", "car_charging"],
-            ["battery_protected"],
-            Plan);
 
-        .print("[HOUSE_GRID] Piano calcolato: ", Plan);
-        !execute_plan(Plan);
++weather_status(W)[source(weather)]
+    <-  -weather_status(_)[source(weather)];
+        if (not current_weather(W)) {
+            -current_weather(_);
+            +current_weather(W);
+            if (W == night & battery(low) & car(charging)) {
+                .print("[HOUSE_GRID] ATTENZIONE: È notte e la batteria è in stato critico!");
+                .print("[HOUSE_GRID] Chiedo al Planner STRIPS come proteggere l'accumulo...");
 
-        -+car(paused).
+                planning.CalculatePlan("house_grid",
+                    ["night_time", "battery_low", "car_charging"],
+                    ["battery_protected"],
+                    Plan);
+
+                .print("[HOUSE_GRID] Piano calcolato: ", Plan);
+                !execute_plan(Plan);
+
+                -+car(paused);
+            };
+        }.
 
 
 +!execute_plan([]).
@@ -167,6 +182,9 @@ battery(ok).
 +!protect_battery[source(battery)] : car(charging)
     <-  .print("[HOUSE_GRID] Richiesta da battery: libero potenza staccando i carichi non essenziali, per favorire la ricarica dell'auto in corso.");
         !do_action(disconnect_loads).
+
++!protect_battery[source(battery)] : not car(charging)
+    <-  .print("[HOUSE_GRID] Richiesta da battery ricevuta, ma l'auto non è in ricarica: stacco i carichi non è necessario. La batteria resta comunque in standby per conto suo.").
 
 +!force_ev_charge[source(car)] : grid_status(connected)
     <-  .print("[HOUSE_GRID] L'auto è in stato critico: attivo la ricarica prioritaria forzata dalla rete.");

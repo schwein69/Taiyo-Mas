@@ -6,14 +6,14 @@ panel_cleanliness(clean).
 
 // RICEZIONE METEO DALL'AGENTE WEATHER
 
-+weather(W)[source(weather)] : not current_weather(W)
-    <-  -current_weather(_);
-        +current_weather(W);
-        .print("[PANEL] Rilevato cambio meteo: ", W);
-        !evaluate_weather_impact.
-
-+weather(W)[source(weather)] : current_weather(W)
-    <-  true.
++weather(W)[source(weather)]
+    <-  -weather(_)[source(weather)];
+        if (not current_weather(W)) {
+            -current_weather(_);
+            +current_weather(W);
+            .print("[PANEL] Rilevato cambio meteo: ", W);
+            !evaluate_weather_impact;
+        }.
 
 // LOGICA DI DECISIONE AUTONOMA SUL METEO
 
@@ -67,21 +67,23 @@ panel_cleanliness(clean).
 
 // REAZIONE ALLE INFORMAZIONI DEGLI AGENTI
 
-+grid_status(blackout)[source(A)] : not grid_status(blackout)
-    <-  -grid_status(_);
-        +grid_status(blackout);
-        .print("[PANEL] L'agente ", A, " mi informa di non produrre. STANDBY.");
-        -inverter_state(_);
-        +inverter_state(standby);
-        !do_action(panel_standby).
-
-+grid_status(connected)[source(A)] : not grid_status(connected)
-    <-  -grid_status(_);
-        +grid_status(connected);
-        .print("[PANEL] L'agente ", A, " mi informa che la rete è tornata. Riprendo.");
-        -inverter_state(_);
-        +inverter_state(active);
-        !do_action(panel_resume).
++grid_status(G)[source(A)]
+    <-  -grid_status(_)[source(A)];
+        if (not grid_status(G)) {
+            -grid_status(_);
+            +grid_status(G);
+            if (G == blackout) {
+                .print("[PANEL] L'agente ", A, " mi informa di non produrre. STANDBY.");
+                -inverter_state(_);
+                +inverter_state(standby);
+                !do_action(panel_standby);
+            } else {
+                .print("[PANEL] L'agente ", A, " mi informa che la rete è tornata. Riprendo.");
+                -inverter_state(_);
+                +inverter_state(active);
+                !do_action(panel_resume);
+            };
+        }.
 
 +operation_mode(selling)[source(house_grid)]
     <-  .print("[PANEL] House Grid avvisa: SELLING. Attivo immissione in rete!");
