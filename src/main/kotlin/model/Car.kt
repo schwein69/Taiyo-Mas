@@ -7,9 +7,12 @@ interface Car {
     val currentChargeKwh: Double
     val isPluggedIn: Boolean
     val soc: Int
+    val tripRequested: Boolean
 
     fun plugIn()
     fun unplug()
     fun charge(powerKw: Double, deltaTimeHours: Double)
-    fun drive(energyUsedKwh: Double)
+    fun drive()
+    fun requestTrip()
+    fun clearTripRequest()
 }

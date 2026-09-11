@@ -164,9 +164,20 @@ battery(ok).
         .broadcast(tell, operation_mode(selling)).
 
 
-+!protect_battery[source(battery)]
-    <-  .print("[HOUSE_GRID] Ricevuta richiesta da battery: riduco i consumi per proteggerla.");
++!protect_battery[source(battery)] : car(charging)
+    <-  .print("[HOUSE_GRID] Richiesta da battery: libero potenza staccando i carichi non essenziali, per favorire la ricarica dell'auto in corso.");
         !do_action(disconnect_loads).
+
++!force_ev_charge[source(car)] : grid_status(connected)
+    <-  .print("[HOUSE_GRID] L'auto è in stato critico: attivo la ricarica prioritaria forzata dalla rete.");
+        !do_action(force_grid_charging).
+
++!force_ev_charge[source(car)] : not grid_status(connected)
+    <-  .print("[HOUSE_GRID] L'auto è in stato critico ma la rete non è disponibile: impossibile forzare la ricarica.").
+
++!cancel_force_ev_charge[source(car)]
+    <-  .print("[HOUSE_GRID] L'auto non è più in stato critico: ripristino la gestione normale della ricarica.");
+        !do_action(resume_ev_charging).
 
 +car_is_full[source(car)]
     <-  .print("[HOUSE_GRID] L'auto è carica. Attivo modalità di Vendita!");

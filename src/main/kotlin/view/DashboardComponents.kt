@@ -18,6 +18,22 @@ fun PanelsCard(model: Taiyo) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text("Pannelli Solari", fontWeight = FontWeight.Bold)
             Text("Produzione attuale: ${String.format("%.2f", model.currentPvFlow)} kW")
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = if (model.panels.isClean) "Stato: Puliti" else "Stato: Sporchi (-20% efficienza)",
+                color = if (model.panels.isClean) Color(0xFF4CAF50) else Color(0xFFFF9800)
+            )
+
+            if (!model.panels.isClean) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { model.panels.isClean = true },
+                    colors = ButtonDefaults.buttonColors(backgroundColor = Color(0xFF3F51B5))
+                ) {
+                    Text("Pulisci Pannelli", color = Color.White)
+                }
+            }
         }
     }
 }
@@ -62,7 +78,7 @@ fun CarCard(model: Taiyo) {
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Button(
-                    onClick = { model.car.drive(4.0) },
+                    onClick = { model.car.requestTrip() },
                     enabled = !model.car.isPluggedIn,
                     colors = ButtonDefaults.buttonColors(backgroundColor = Color(0xFFFF9800))
                 ) {
@@ -86,7 +102,7 @@ fun HouseGridCard(model: Taiyo) {
             if (model.currentGridFlow < 0.0) {
                 Text("↓ Prelevando da Rete: ${String.format("%.2f", abs(model.currentGridFlow))} kW", color = Color.Red)
             } else if (model.currentGridFlow > 0.0) {
-                Text("↑ Immettendo in Rete: ${String.format("%.2f", model.currentGridFlow)} kW", color = Color(0xFF4CAF50)) // Verde scuro
+                Text("↑ Immettendo in Rete: ${String.format("%.2f", model.currentGridFlow)} kW", color = Color(0xFF4CAF50))
             } else {
                 Text("Equilibrio perfetto (0.00 kW)", color = Color.Gray)
             }
@@ -111,7 +127,6 @@ fun ControlsCard(model: Taiyo) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text("Comandi", fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
-            // Pulsante Blackout
             Button(
                 onClick = { model.house.isBlackout = !model.house.isBlackout },
                 colors = ButtonDefaults.buttonColors(backgroundColor = if (model.house.isBlackout) Color.Green else Color.Red)

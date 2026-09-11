@@ -5,5 +5,7 @@ interface Panel {
     var efficiency: Double
     var isClean: Boolean
 
-    fun producePower(weather: Weather): Double
+    fun producePower(weatherEfficiencyFactor: Double): Double
+
+    fun simulateWear()
 }

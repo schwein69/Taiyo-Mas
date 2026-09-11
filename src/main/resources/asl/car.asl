@@ -5,81 +5,108 @@ current_mode(balanced).
 
 // GESTIONE COLLEGAMENTO FISICO E BATTERIA (SoC)
 
-// Se viene collegata e prima NON lo era
 +car_plugged_in : not car_state(connected)
-    <-  -+car_state(connected);
+    <-  -car_state(_);
+        +car_state(connected);
         .print("[CAR] Auto collegata alla presa domestica.").
 
 +car_plugged_in : car_state(connected)
     <-  true.
 
 +car_unplugged : not car_state(disconnected)
-    <-  -+car_state(disconnected);
+    <-  -car_state(_);
+        +car_state(disconnected);
         .print("[CAR] Auto scollegata.");
-        !do_action(stop_charging).
+        !do_action(stop_charging);
+        if (trip_requested) {
+            .print("[CAR] Viaggio in sospeso rilevato: avvio ora che l'auto è scollegata.");
+            !do_action(simulate_trip);
+        }.
 
 +car_unplugged : car_state(disconnected)
     <-  true.
 
 
-// Gestione Livello Batteria (es. soglia desiderata all'80%)
-// Agisce solo se rileva batteria bassa e NON avevamo già registrato charge_level(low)
-+car_soc(V) : V < 80 & car_state(connected) & not charge_level(low)
-    <-  -+charge_level(low);
+// GESTIONE RICHIESTA DI VIAGGIO DALLA GUI
+
++trip_requested : car_state(disconnected)
+    <-  .print("[CAR] Richiesta di viaggio ricevuta. Avvio simulazione del percorso...");
+        !do_action(simulate_trip).
+
++trip_requested : car_state(connected)
+    <-  .print("[CAR] Richiesta di viaggio rifiutata: l'auto è ancora collegata alla presa. Scollegala prima di partire.").
+
+
+// Gestione Livello Batteria (tre soglie: critical < 15% | low 15-79% | ok >= 80%)
+
+
++car_soc(V) : V < 15 & not charge_level(critical)
+    <-  -charge_level(_);
+        +charge_level(critical);
+        .print("[CAR] ALLARME: SoC critico (", V, "%)! Richiedo ricarica prioritaria forzata.");
+        .send(house_grid, achieve, force_ev_charge).
+
++car_soc(V) : V >= 15 & V < 80 & not charge_level(low)
+    <-  -charge_level(_);
+        +charge_level(low);
         .print("[CAR] Livello batteria auto al ", V, "%. Necessaria ricarica.");
+        .send(house_grid, achieve, cancel_force_ev_charge);
         !check_charging.
 
-// Agisce solo se rileva batteria carica e NON avevamo già registrato charge_level(ok)
-+car_soc(V) : V >= 80 & car_state(connected) & not charge_level(ok)
-    <-  -+charge_level(ok);
++car_soc(V) : V >= 80 & not charge_level(ok)
+    <-  -charge_level(_);
+        +charge_level(ok);
         .print("[CAR] Livello batteria auto al ", V, "%. Ricarica completata.");
+        .send(house_grid, achieve, cancel_force_ev_charge);
         !do_action(stop_charging);
+        !do_action(unplug_car);
         .send(house_grid, tell, car_is_full).
 
-// Ignora i continui aggiornamenti percentuali intermedi inviati dall'Environment
 +car_soc(V)
     <-  true.
 
 
 // REAZIONE ALLE INFORMAZIONI DEGLI AGENTI
 
-// --- Reazione Autonoma alla Rete  ---
-+grid_status(blackout)[source(A)]
-    <-  -+grid_status(blackout);
++grid_status(blackout)[source(A)] : not grid_status(blackout)
+    <-  -grid_status(_);
+        +grid_status(blackout);
         .print("[CAR] Messaggio da ", A, ": BLACKOUT RILEVATO!");
         .print("[CAR] Sospendo immediatamente la ricarica.");
         !do_action(stop_charging).
 
-+grid_status(connected)[source(A)]
-    <-  -+grid_status(connected);
++grid_status(connected)[source(A)] : not grid_status(connected)
+    <-  -grid_status(_);
+        +grid_status(connected);
         .print("[CAR] Messaggio da ", A, ": Rete ripristinata.");
-        !check_charging. // Valuta se riprendere a caricare
+        !check_charging.
 
-// --- Reazione Autonoma alle Strategie ---
-+operation_mode(selling)[source(house_grid)]
-    <-  -+current_mode(selling);
++operation_mode(selling)[source(house_grid)] : not current_mode(selling)
+    <-  -current_mode(_);
+        +current_mode(selling);
         .print("[CAR] House Grid avvisa: modalità SELLING.");
         .print("[CAR] Metto in pausa la ricarica per favorire la vendita del solare in rete.");
         !do_action(stop_charging).
 
-+operation_mode(balanced)[source(house_grid)]
-    <-  -+current_mode(balanced);
++operation_mode(balanced)[source(house_grid)] : not current_mode(balanced)
+    <-  -current_mode(_);
+        +current_mode(balanced);
         .print("[CAR] House Grid avvisa: modalità BALANCED. Riprendo la normale gestione.");
         !check_charging.
 
-+operation_mode(direct)[source(house_grid)]
-    <-  -+current_mode(direct);
++operation_mode(direct)[source(house_grid)] : not current_mode(direct)
+    <-  -current_mode(_);
+        +current_mode(direct);
         .print("[CAR] House Grid avvisa: modalità DIRECT.");
         !do_action(stop_charging).
 
 
 // LOGICA DI DECISIONE INTERNA
 
-+!check_charging : charge_level(low) & grid_status(connected) & current_mode(M) & M \== selling & M \== direct & car_state(connected)
++!check_charging : charge_level(low) & grid_status(connected) & current_mode(M) & M \== selling & M \== direct & car_soc(_)
     <- .print("[CAR] Avvio la ricarica intelligente.");
        !do_action(start_charging).
 
-// Piano di fallback: se le condizioni non sono soddisfatte, non fare nulla
 +!check_charging
     <- .print("[CAR] Condizioni non adatte alla ricarica in questo momento.").
 
@@ -93,3 +120,11 @@ current_mode(balanced).
 +!do_action(stop_charging)
     <- .print("      -> [Hardware] Sospensione ricarica auto");
        pause_ev_charging.
+
++!do_action(unplug_car)
+    <- .print("      -> [Hardware] Scollegamento automatico dell'auto (ricarica all'80% completata)");
+       unplug_car.
+
++!do_action(simulate_trip)
+    <- .print("      -> [Hardware] Simulazione viaggio in corso, consumo batteria auto.");
+       simulate_trip.

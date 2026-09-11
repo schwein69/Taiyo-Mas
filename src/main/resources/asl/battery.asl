@@ -15,7 +15,7 @@ current_mode(balanced).
         .print("[BATTERY] ALLARME: SoC critico (", V, "%)! Proteggo l'accumulo residuo.");
         .send(house_grid, tell, battery_status(critical));
         !do_action(battery_standby);
-        .print("      [Richiesta] Chiedo a house_grid di ridurre i consumi in mia vece.");
+        .print("[Richiesta] Chiedo a house_grid di ridurre i consumi.");
         .send(house_grid, achieve, protect_battery).
 
 +battery_soc(_)

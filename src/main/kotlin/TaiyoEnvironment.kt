@@ -1,6 +1,7 @@
 import interfaces.Taiyo
 import jason.asSyntax.ASSyntax
 import jason.asSyntax.Literal
+import jason.asSyntax.NumberTerm
 import jason.asSyntax.Structure
 import jason.environment.Environment
 import kotlinx.coroutines.*
@@ -9,6 +10,7 @@ import java.util.logging.Logger
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import model.Mode.*
+import kotlin.random.Random
 
 enum class EvChargeOverride {
     NORMAL,
@@ -50,11 +52,14 @@ class TaiyoEnvironment : Environment() {
         val actSetSellingMode: Literal = Literal.parseLiteral("set_selling_mode")
         val actSetBalancedMode: Literal = Literal.parseLiteral("set_balanced_mode")
         val actSetDirectMode: Literal = Literal.parseLiteral("set_direct_mode")
+        const val actSetEfficiencyFactor: String = "set_efficiency_factor"
 
         // AZIONI AUTO
         val actPauseEvCharging: Literal = Literal.parseLiteral("pause_ev_charging")
         val actResumeEvCharging: Literal = Literal.parseLiteral("resume_ev_charging")
         val actThrottle_ev_charging: Literal = Literal.parseLiteral("throttle_ev_charging")
+        val actUnplugCar: Literal = Literal.parseLiteral("unplug_car")
+        val actSimulateTrip: Literal = Literal.parseLiteral("simulate_trip")
     }
 
     private lateinit var logger: Logger
@@ -64,6 +69,8 @@ class TaiyoEnvironment : Environment() {
     private var evChargeOverride: EvChargeOverride = EvChargeOverride.NORMAL
     private var batteryOverride: BatteryOverride = BatteryOverride.NORMAL
     private var panelOverride: PanelOverride = PanelOverride.NORMAL
+
+    private var weatherEfficiencyFactor: Double = 1.0
 
     override fun init(args: Array<String>?) {
         super.init(args)
@@ -93,6 +100,7 @@ class TaiyoEnvironment : Environment() {
 
             actPanelStandby.functor -> result = executePanelStandby(agName)
             actPanelResume.functor -> result = executePanelResume(agName)
+            actSetEfficiencyFactor -> result = executeSetEfficiencyFactor(agName, action)
 
             actSetSellingMode.functor -> { model.mode = SELLING; result = true }
             actSetBalancedMode.functor -> { model.mode = BALANCED; result = true }
@@ -121,6 +129,8 @@ class TaiyoEnvironment : Environment() {
                 logger.info("[$agName] executed force_grid_charging. Ricarica AUTO forzata alla massima potenza!")
                 result = true
             }
+            actUnplugCar.functor -> result = executeUnplugCar(agName)
+            actSimulateTrip.functor -> result = executeSimulateTrip(agName)
 
             else -> {
                 System.err.println("Unknown action: $action by agent $agName")
@@ -174,6 +184,33 @@ class TaiyoEnvironment : Environment() {
         } catch (_: Exception) { false }
     }
 
+    private fun executeSetEfficiencyFactor(agentName: String, action: Structure): Boolean {
+        return try {
+            val factor = (action.getTerm(0) as NumberTerm).solve()
+            weatherEfficiencyFactor = factor.coerceIn(0.0, 1.0)
+            logger.info("[$agentName] executed set_efficiency_factor($factor). Fattore di produzione impostato dall'agente.")
+            true
+        } catch (_: Exception) { false }
+    }
+
+    private fun executeUnplugCar(agentName: String): Boolean {
+        return try {
+            model.car.unplug()
+            evChargeOverride = EvChargeOverride.NORMAL
+            logger.info("[$agentName] executed unplug_car. Auto scollegata automaticamente: ricarica completata.")
+            true
+        } catch (_: Exception) { false }
+    }
+
+    private fun executeSimulateTrip(agentName: String): Boolean {
+        return try {
+            model.car.drive()
+            model.car.clearTripRequest()
+            logger.info("[$agentName] executed simulate_trip. Viaggio simulato: consumati 4.0 kWh. Nuovo SoC auto: ${model.car.soc}%.")
+            true
+        } catch (_: Exception) { false }
+    }
+
     internal fun updateAgentPercepts() {
         clearPercepts("weather")
         clearPercepts("battery")
@@ -208,6 +245,10 @@ class TaiyoEnvironment : Environment() {
             addPercept("car", Literal.parseLiteral("car_unplugged"))
         }
 
+        if (model.car.tripRequested) {
+            addPercept("car", Literal.parseLiteral("trip_requested"))
+        }
+
         if (model.mode == SELLING) {
             addPercept("panels", Literal.parseLiteral("pv_flow(full_grid_injection)"))
         } else {
@@ -215,6 +256,11 @@ class TaiyoEnvironment : Environment() {
             if (netFlow < 0) addPercept("panels", Literal.parseLiteral("pv_flow(high_load_all_sources_to_house)"))
             else if (model.battery.soc >= 100) addPercept("panels", Literal.parseLiteral("pv_flow(battery_full_surplus_to_grid)"))
             else addPercept("panels", Literal.parseLiteral("pv_flow(combined_distribution)"))
+        }
+        if (model.panels.isClean) {
+            addPercept("panels", Literal.parseLiteral("panel_clean"))
+        } else {
+            addPercept("panels", Literal.parseLiteral("panel_dirty"))
         }
     }
 
@@ -224,10 +270,12 @@ class TaiyoEnvironment : Environment() {
                 model.timeStep++
                 val deltaTimeHours = 1.0
 
+                model.panels.simulateWear()
+
                 if (panelOverride == PanelOverride.STANDBY) {
                     model.currentPvFlow = 0.0
                 } else {
-                    model.currentPvFlow = model.panels.producePower(model.weather)
+                    model.currentPvFlow = model.panels.producePower(weatherEfficiencyFactor)
                 }
 
                 model.house.simulateOccupantBehavior()
@@ -239,8 +287,12 @@ class TaiyoEnvironment : Environment() {
                         model.car.isCharging = false
                     }
                     EvChargeOverride.THROTTLED -> {
-                        if (model.house.evChargerKw > 1.0) {
-                            model.house.evChargerKw = 1.0
+                        val surplusSenzaEv = model.currentPvFlow -
+                                (model.house.essentialLoadKw + model.house.variableLoadKw)
+                        if (surplusSenzaEv < 1.0) {
+                            if (model.house.evChargerKw > 1.0) {
+                                model.house.evChargerKw = 1.0
+                            }
                         }
                     }
                     EvChargeOverride.FORCE_CHARGE -> {
@@ -252,12 +304,17 @@ class TaiyoEnvironment : Environment() {
                 val netFlow = model.currentPvFlow - model.house.currentConsumptionKw
 
                 if (netFlow > 0) {
-                    val chargeBefore = model.battery.currentChargeKw
-                    model.battery.charge(netFlow)
-                    val absorbed = model.battery.currentChargeKw - chargeBefore
+                    if (batteryOverride != BatteryOverride.STANDBY) {
+                        val chargeBefore = model.battery.currentChargeKw
+                        model.battery.charge(netFlow)
+                        val absorbed = model.battery.currentChargeKw - chargeBefore
 
-                    model.currentBatteryFlow = absorbed
-                    model.currentGridFlow = netFlow - absorbed
+                        model.currentBatteryFlow = absorbed
+                        model.currentGridFlow = netFlow - absorbed
+                    } else {
+                        model.currentBatteryFlow = 0.0
+                        model.currentGridFlow = netFlow
+                    }
 
                 } else {
                     val needed = abs(netFlow)

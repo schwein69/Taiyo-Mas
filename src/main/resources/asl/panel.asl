@@ -1,6 +1,8 @@
 inverter_state(active).
 current_weather(unknown).
 current_routing(balanced).
+panel_cleanliness(clean).
+
 
 // RICEZIONE METEO DALL'AGENTE WEATHER
 
@@ -15,24 +17,32 @@ current_routing(balanced).
 
 // LOGICA DI DECISIONE AUTONOMA SUL METEO
 
-+!evaluate_weather_impact : current_weather(night) & inverter_state(active)
-    <-  .print("[PANEL] È notte: produzione nulla. Metto l'inverter in STANDBY.");
-        -inverter_state(_);
-        +inverter_state(standby);
-        !do_action(panel_standby).
++!evaluate_weather_impact : current_weather(night)
+    <-  if (inverter_state(active)) {
+            .print("[PANEL] È notte: produzione nulla. Metto l'inverter in STANDBY.");
+            -inverter_state(_);
+            +inverter_state(standby);
+            !do_action(panel_standby);
+        };
+        !do_action(set_efficiency_factor(0.0)).
 
-+!evaluate_weather_impact : current_weather(sunny) & inverter_state(standby) & not grid_status(blackout)
-    <-  .print("[PANEL] È tornato il sole e la rete è attiva: riaccendo l'inverter!");
-        -inverter_state(_);
-        +inverter_state(active);
-        !do_action(panel_resume).
-
-// Maltempo diviso in due regole per evitare crash del parser sull'operatore OR
-+!evaluate_weather_impact : current_weather(rainy)
-    <-  .print("[PANEL] Attenzione: produzione ridotta a causa della pioggia.").
-
-+!evaluate_weather_impact : current_weather(foggy)
-    <-  .print("[PANEL] Attenzione: produzione ridotta a causa della nebbia.").
++!evaluate_weather_impact : current_weather(W) & W \== night
+    <-  if (W == rainy) {
+            .print("[PANEL] Attenzione: produzione ridotta al 10% a causa della pioggia.");
+            !do_action(set_efficiency_factor(0.1));
+        } elif (W == foggy) {
+            .print("[PANEL] Attenzione: produzione ridotta al 40% a causa della nebbia.");
+            !do_action(set_efficiency_factor(0.4));
+        } elif (W == sunny) {
+            .print("[PANEL] Cielo sereno: produzione al massimo.");
+            !do_action(set_efficiency_factor(1.0));
+        };
+        if (inverter_state(standby) & not grid_status(blackout)) {
+            .print("[PANEL] È tornato il giorno e la rete è attiva: riaccendo l'inverter!");
+            -inverter_state(_);
+            +inverter_state(active);
+            !do_action(panel_resume);
+        }.
 
 +!evaluate_weather_impact
     <-  true.
@@ -57,14 +67,20 @@ current_routing(balanced).
 
 // REAZIONE ALLE INFORMAZIONI DEGLI AGENTI
 
-+grid_status(blackout)[source(A)]
-    <-  .print("[PANEL] L'agente ", A, " mi informa di non produrre. STANDBY.");
-        -+inverter_state(standby);
++grid_status(blackout)[source(A)] : not grid_status(blackout)
+    <-  -grid_status(_);
+        +grid_status(blackout);
+        .print("[PANEL] L'agente ", A, " mi informa di non produrre. STANDBY.");
+        -inverter_state(_);
+        +inverter_state(standby);
         !do_action(panel_standby).
 
-+grid_status(connected)[source(A)]
-    <-  .print("[PANEL] L'agente ", A, " mi informa che la rete è tornata. Riprendo.");
-        -+inverter_state(active);
++grid_status(connected)[source(A)] : not grid_status(connected)
+    <-  -grid_status(_);
+        +grid_status(connected);
+        .print("[PANEL] L'agente ", A, " mi informa che la rete è tornata. Riprendo.");
+        -inverter_state(_);
+        +inverter_state(active);
         !do_action(panel_resume).
 
 +operation_mode(selling)[source(house_grid)]
@@ -81,6 +97,16 @@ current_routing(balanced).
 
 // AZIONI HARDWARE
 
++panel_dirty : not panel_cleanliness(dirty)
+    <-  -panel_cleanliness(_);
+        +panel_cleanliness(dirty);
+        .print("[PANEL] Rilevato accumulo di sporco sui pannelli: efficienza ridotta del 20%. Pulizia consigliata.").
+
++panel_clean : not panel_cleanliness(clean)
+    <-  -panel_cleanliness(_);
+        +panel_cleanliness(clean);
+        .print("[PANEL] Pannelli puliti: efficienza di conversione ripristinata al 100%.").
+
 +!do_action(panel_standby)
     <-  .print("      -> Standby inverter fotovoltaico");
         panel_standby.
@@ -88,6 +114,10 @@ current_routing(balanced).
 +!do_action(panel_resume)
     <-  .print("      -> Ripristino inverter fotovoltaico");
         panel_resume.
+
++!do_action(set_efficiency_factor(F))
+    <-  .print("      -> Imposto fattore di efficienza produzione: ", F);
+        set_efficiency_factor(F).
 
 +!do_action(set_selling_mode)
     <-  .print("      -> Imposto inverter su VENDITA TOTALE");
