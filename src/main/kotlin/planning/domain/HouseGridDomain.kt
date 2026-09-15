@@ -6,8 +6,8 @@ import planning.StripsAction
 object HouseGridDomain {
     val actions = setOf(
 
-        // BLACKOUT
-        // Stacca i carichi della casa
+        // ============ BLACKOUT ============
+
         StripsAction(
             name = "disconnect_loads",
             preconditions = setOf(Proposition("grid_offline"), Proposition("loads_connected")),
@@ -15,7 +15,6 @@ object HouseGridDomain {
             deleteEffects = setOf(Proposition("loads_connected"))
         ),
 
-        // Se l'auto è in carica durante il blackout, la stacca per salvare la batteria
         StripsAction(
             name = "pause_ev_charging",
             preconditions = setOf(Proposition("grid_offline"), Proposition("car_charging")),
@@ -23,7 +22,6 @@ object HouseGridDomain {
             deleteEffects = setOf(Proposition("car_charging"))
         ),
 
-        //  Se la casa e l'auto sono in sicurezza e la batteria è carica, attiva l'isola
         StripsAction(
             name = "activate_island_mode",
             preconditions = setOf(
@@ -36,19 +34,29 @@ object HouseGridDomain {
             deleteEffects = emptySet()
         ),
 
-        // SOVRACCARICO E MALTEMPO
+        StripsAction(
+            name = "activate_island_mode_low_battery",
+            preconditions = setOf(
+                Proposition("grid_offline"),
+                Proposition("house_safe"),
+                Proposition("ev_safe"),
+                Proposition("battery_low")
+            ),
+            addEffects = setOf(Proposition("system_safe")),
+            deleteEffects = emptySet()
+        ),
 
-        // Quando il consumo supera la produzione (es. Contatore al limite o brutto tempo), limita l'auto
+        // ============ OVERLOAD / BAD WEATHER ============
+
         StripsAction(
             name = "throttle_ev_charging",
             preconditions = setOf(Proposition("overload_risk"), Proposition("car_charging")),
             addEffects = setOf(Proposition("ev_throttled"), Proposition("load_balanced")),
-            deleteEffects = setOf(Proposition("overload_risk"))
+            deleteEffects = setOf(Proposition("overload_risk"), Proposition("car_charging"))
         ),
 
-        // NOTTE CON BATTERIA SCARICA
+        // ============ NIGHT WITH LOW BATTERY ============
 
-        // Se è notte, la batteria è sotto il 20% e l'auto succhia energia, blocca l'auto
         StripsAction(
             name = "suspend_ev_for_night",
             preconditions = setOf(Proposition("night_time"), Proposition("battery_low"), Proposition("car_charging")),
@@ -56,7 +64,57 @@ object HouseGridDomain {
             deleteEffects = setOf(Proposition("car_charging"))
         ),
 
-        // RIPRISTINO
+        StripsAction(
+            name = "suspend_after_throttle",
+            preconditions = setOf(Proposition("night_time"), Proposition("battery_low"), Proposition("ev_throttled")),
+            addEffects = setOf(Proposition("battery_protected"), Proposition("ev_paused")),
+            deleteEffects = setOf(Proposition("ev_throttled"))
+        ),
+
+        // ============ CAR CRITICAL-CHARGE REQUEST ============
+
+        StripsAction(
+            name = "grant_priority_charge",
+            preconditions = setOf(Proposition("car_critical"), Proposition("grid_connected")),
+            addEffects = setOf(Proposition("priority_charge_active"), Proposition("car_helped")),
+            deleteEffects = setOf(Proposition("car_critical"))
+        ),
+
+        StripsAction(
+            name = "defer_priority_charge",
+            preconditions = setOf(
+                Proposition("car_critical"),
+                Proposition("grid_offline"),
+                Proposition("loads_connected")
+            ),
+            addEffects = setOf(Proposition("loads_disconnected"), Proposition("charge_deferred")),
+            deleteEffects = setOf(Proposition("loads_connected"))
+        ),
+
+        StripsAction(
+            name = "revoke_priority_charge",
+            preconditions = setOf(Proposition("priority_charge_active"), Proposition("car_recovered")),
+            addEffects = setOf(Proposition("car_charging")),
+            deleteEffects = setOf(Proposition("priority_charge_active"))
+        ),
+
+        // ============ HOUSE BATTERY PROTECTION ============
+
+        StripsAction(
+            name = "assist_battery_protection",
+            preconditions = setOf(Proposition("battery_low"), Proposition("car_charging"), Proposition("loads_connected")),
+            addEffects = setOf(Proposition("loads_disconnected"), Proposition("battery_assisted")),
+            deleteEffects = setOf(Proposition("loads_connected"))
+        ),
+
+        StripsAction(
+            name = "acknowledge_battery_protection",
+            preconditions = setOf(Proposition("battery_low")),
+            addEffects = setOf(Proposition("battery_acknowledged")),
+            deleteEffects = emptySet()
+        ),
+
+        // ============ RESTORE ============
 
         StripsAction(
             name = "reconnect_loads",

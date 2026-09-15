@@ -6,7 +6,6 @@ import jason.asSemantics.Unifier
 import jason.asSyntax.ASSyntax
 import jason.asSyntax.ListTerm
 import jason.asSyntax.Term
-import planning.domain.BatteryDomain
 import planning.domain.HouseGridDomain
 
 class CalculatePlan : DefaultInternalAction() {
@@ -22,7 +21,6 @@ class CalculatePlan : DefaultInternalAction() {
             val goalState = goalList.map { Proposition(it.toString().replace("\"", "")) }.toSet()
 
             val domainActions = when (modelType) {
-                "battery" -> BatteryDomain.actions
                 "house_grid" -> HouseGridDomain.actions
                 else -> {
                     ts.logger.severe("Dominio sconosciuto: $modelType")
@@ -40,7 +38,7 @@ class CalculatePlan : DefaultInternalAction() {
                 plan.forEach { action -> planTerm.add(ASSyntax.createAtom(action.name)) }
                 return un.unifies(planTerm, args[3])
             } else {
-                ts.logger.warning("[$modelType Planner] Nessun piano possibile!")
+                ts.logger.warning("[$modelType Planner] Nessun piano possibile")
                 return false
             }
 
