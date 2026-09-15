@@ -3,15 +3,20 @@ package model
 /**
  * Rappresenta le strategie operative a livello di sistema per TAIYO-MAS.
  * Ogni modalità determina un comportamento fisicamente distinto per
- * batteria e ricarica EV (vedi TaiyoEnvironment + battery.asl/car.asl).
+ * batteria e ricarica EV.
  */
 enum class Mode {
-    /** Battery charges/discharges normally based on net flow; EV charges when budget allows. */
+    /** Battery charges/discharges normally based on net flow; EV draws its
+     *  charging budget from PV + grid, independently of the battery. */
     BALANCED,
 
-    /** Battery bypassed : PV goes straight to loads, excess to grid. EV charging unaffected. */
-    DIRECT,
+    /** EV charging budget comes only from PV + battery, never the grid
+     *  directly. If PV + battery can't cover the house's overall deficit
+     *  (battery depleted), the grid steps in passively via the normal
+     *  net-flow physics — not as a budget granted to the EV itself. */
+    ECO,
 
-    /** Battery is forced to discharge into the grid at maximum rate; EV charging paused. */
+    /** Battery bypassed entirely: PV goes straight to loads, excess to
+     *  grid. Battery stays still — no charging, no discharging. */
     SELLING
 }

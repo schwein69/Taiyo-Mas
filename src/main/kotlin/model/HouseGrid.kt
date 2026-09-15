@@ -13,7 +13,18 @@ interface HouseGrid {
     val currentConsumptionKw: Double
 
     fun simulateOccupantBehavior()
-    fun balanceEvCharging(pvAvailableKw: Double, isCarPluggedIn: Boolean)
+
+    /**
+     * @param pvAvailableKw current PV production
+     * @param secondarySourceKw the OTHER power budget funding EV charging
+     *        alongside PV, computed by the caller based on system mode:
+     *        - BALANCED: battery discharge budget + any spare contractual
+     *          grid capacity left after covering the house's base load
+     *        - DIRECT: full contractual grid power (never the battery)
+     *        - SELLING: 0.0 (EV is expected to be paused anyway)
+     */
+    fun balanceEvCharging(pvAvailableKw: Double, secondarySourceKw: Double, isCarPluggedIn: Boolean)
+
     fun checkOverload(pvAvailableKw: Double, batteryAvailableKw: Double)
     fun interactWithGrid(netPowerKw: Double, deltaTimeHours: Double)
     fun disconnectFromGrid()

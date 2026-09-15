@@ -8,6 +8,7 @@ import kotlinx.coroutines.*
 import view.GuiApp
 import java.util.logging.Logger
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.time.Duration.Companion.milliseconds
 import model.Mode.*
 
@@ -21,7 +22,7 @@ enum class EvChargeOverride {
 enum class BatteryOverride {
     NORMAL,
     STANDBY,
-    FORCE_DISCHARGE
+    BYPASS
 }
 
 enum class PanelOverride {
@@ -41,14 +42,14 @@ class TaiyoEnvironment : Environment() {
 
         val actBatteryStandby: Literal = Literal.parseLiteral("battery_standby")
         val actBatteryResume: Literal = Literal.parseLiteral("battery_resume")
-        val actBatteryForceDischarge: Literal = Literal.parseLiteral("battery_force_discharge")
+        val actBatteryBypass: Literal = Literal.parseLiteral("battery_bypass")
         val actForceGridCharging: Literal = Literal.parseLiteral("force_grid_charging")
 
         val actPanelStandby: Literal = Literal.parseLiteral("panel_standby")
         val actPanelResume: Literal = Literal.parseLiteral("panel_resume")
         val actSetSellingMode: Literal = Literal.parseLiteral("set_selling_mode")
         val actSetBalancedMode: Literal = Literal.parseLiteral("set_balanced_mode")
-        val actSetDirectMode: Literal = Literal.parseLiteral("set_direct_mode")
+        val actSetEcoMode: Literal = Literal.parseLiteral("set_eco_mode")
         const val actSetEfficiencyFactor: String = "set_efficiency_factor"
 
         val actPauseEvCharging: Literal = Literal.parseLiteral("pause_ev_charging")
@@ -58,8 +59,7 @@ class TaiyoEnvironment : Environment() {
         val actSimulateTrip: Literal = Literal.parseLiteral("simulate_trip")
         val actResetEvOverride: Literal = Literal.parseLiteral("reset_ev_override")
 
-        // Fixed rate at which the battery sells into the grid under SELLING mode.
-        const val FORCED_SELL_RATE_KW = 3.0
+        const val MAX_BATTERY_DISCHARGE_RATE_KW = 3.0
     }
 
     private lateinit var logger: Logger
@@ -97,7 +97,7 @@ class TaiyoEnvironment : Environment() {
 
             actBatteryStandby.functor -> result = executeBatteryStandby(agName)
             actBatteryResume.functor -> result = executeBatteryResume(agName)
-            actBatteryForceDischarge.functor -> result = executeBatteryForceDischarge(agName)
+            actBatteryBypass.functor -> result = executeBatteryBypass(agName)
 
             actPanelStandby.functor -> result = executePanelStandby(agName)
             actPanelResume.functor -> result = executePanelResume(agName)
@@ -105,7 +105,7 @@ class TaiyoEnvironment : Environment() {
 
             actSetSellingMode.functor -> { model.mode = SELLING; result = true }
             actSetBalancedMode.functor -> { model.mode = BALANCED; result = true }
-            actSetDirectMode.functor -> { model.mode = DIRECT; result = true }
+            actSetEcoMode.functor -> { model.mode = ECO; result = true }
 
             actPauseEvCharging.functor -> {
                 evChargeOverride = EvChargeOverride.PAUSED
@@ -169,10 +169,11 @@ class TaiyoEnvironment : Environment() {
         } catch (_: Exception) { false }
     }
 
-    private fun executeBatteryForceDischarge(agentName: String): Boolean {
+    private fun executeBatteryBypass(agentName: String): Boolean {
         return try {
-            batteryOverride = BatteryOverride.FORCE_DISCHARGE
-            logger.info("[$agentName] executed battery_force_discharge. Selling battery reserve to the grid.")
+            batteryOverride = BatteryOverride.BYPASS
+            model.currentBatteryFlow = 0.0
+            logger.info("[$agentName] executed battery_bypass. Battery excluded (SELLING mode).")
             true
         } catch (_: Exception) { false }
     }
@@ -297,7 +298,28 @@ class TaiyoEnvironment : Environment() {
                 }
 
                 model.house.simulateOccupantBehavior()
-                model.house.balanceEvCharging(model.currentPvFlow, model.car.isPluggedIn)
+
+                val batteryAvailableForEv =
+                    if (batteryOverride == BatteryOverride.NORMAL) {
+                        min(model.battery.currentChargeKw, MAX_BATTERY_DISCHARGE_RATE_KW)
+                    } else {
+                        0.0
+                    }
+
+                val secondarySourceKw = when (model.mode) {
+                    BALANCED -> model.house.contractualGridPowerKw
+                    ECO -> {
+                        // ECO prefers PV + battery, but falls back to the grid once the
+                        // battery can no longer contribute (depleted or protected in
+                        // STANDBY) — otherwise EV charging would stall indefinitely
+                        // whenever the battery runs out, even with grid power available.
+                        if (batteryAvailableForEv > 0.0) batteryAvailableForEv
+                        else model.house.contractualGridPowerKw
+                    }
+                    SELLING -> 0.0
+                }
+
+                model.house.balanceEvCharging(model.currentPvFlow, secondarySourceKw, model.car.isPluggedIn)
 
                 when (evChargeOverride) {
                     EvChargeOverride.PAUSED -> {
@@ -320,61 +342,49 @@ class TaiyoEnvironment : Environment() {
                     EvChargeOverride.NORMAL -> {}
                 }
 
-                if (batteryOverride == BatteryOverride.FORCE_DISCHARGE
-                    && model.house.isGridConnected && !model.house.isBlackout) {
-                    val chargeBefore = model.battery.currentChargeKw
-                    model.battery.discharge(FORCED_SELL_RATE_KW)
-                    val actuallyDischarged = chargeBefore - model.battery.currentChargeKw
+                val netFlow = model.currentPvFlow - model.house.currentConsumptionKw
 
-                    model.currentBatteryFlow = -actuallyDischarged
+                if (netFlow > 0) {
+                    val evActivelyCharging = model.house.evChargerKw > 0.0 && model.car.isCharging
+                    val batteryExcludedFromCharging =
+                        batteryOverride == BatteryOverride.BYPASS ||
+                                (batteryOverride == BatteryOverride.STANDBY && evActivelyCharging)
 
-                    val totalAvailable = model.currentPvFlow + actuallyDischarged
-                    model.currentGridFlow = totalAvailable - model.house.currentConsumptionKw
-                    if (model.currentGridFlow < 0.0) {
-                        model.house.interactWithGrid(model.currentGridFlow, deltaTimeHours)
+                    if (batteryExcludedFromCharging) {
+                        model.currentBatteryFlow = 0.0
+                        model.currentGridFlow = netFlow
+                    } else {
+                        val chargeBefore = model.battery.currentChargeKw
+                        model.battery.charge(netFlow)
+                        val absorbed = model.battery.currentChargeKw - chargeBefore
+
+                        model.currentBatteryFlow = absorbed
+                        model.currentGridFlow = netFlow - absorbed
                     }
 
                 } else {
-                    val netFlow = model.currentPvFlow - model.house.currentConsumptionKw
+                    val needed = abs(netFlow)
+                    if (batteryOverride == BatteryOverride.NORMAL && model.house.isGridConnected && !model.house.isBlackout) {
+                        val chargeBefore = model.battery.currentChargeKw
+                        model.battery.discharge(needed)
+                        val provided = chargeBefore - model.battery.currentChargeKw
 
-                    if (netFlow > 0) {
-                        val evActivelyCharging = model.house.evChargerKw > 0.0 && model.car.isCharging
+                        model.currentBatteryFlow = -provided
 
-                        if (batteryOverride == BatteryOverride.STANDBY && evActivelyCharging) {
-                            model.currentBatteryFlow = 0.0
-                            model.currentGridFlow = netFlow
-                        } else {
-                            val chargeBefore = model.battery.currentChargeKw
-                            model.battery.charge(netFlow)
-                            val absorbed = model.battery.currentChargeKw - chargeBefore
-
-                            model.currentBatteryFlow = absorbed
-                            model.currentGridFlow = netFlow - absorbed
+                        val stillNeeded = needed - provided
+                        model.currentGridFlow = -stillNeeded
+                        if (stillNeeded > 0) {
+                            model.house.interactWithGrid(-stillNeeded, deltaTimeHours)
                         }
-
+                    } else if ((batteryOverride == BatteryOverride.STANDBY || batteryOverride == BatteryOverride.BYPASS)
+                        && model.house.isGridConnected) {
+                        model.currentBatteryFlow = 0.0
+                        model.currentGridFlow = -needed
+                        model.house.interactWithGrid(-needed, deltaTimeHours)
                     } else {
-                        val needed = abs(netFlow)
-                        if (batteryOverride == BatteryOverride.NORMAL && model.house.isGridConnected && !model.house.isBlackout) {
-                            val chargeBefore = model.battery.currentChargeKw
-                            model.battery.discharge(needed)
-                            val provided = chargeBefore - model.battery.currentChargeKw
-
-                            model.currentBatteryFlow = -provided
-
-                            val stillNeeded = needed - provided
-                            model.currentGridFlow = -stillNeeded
-                            if (stillNeeded > 0) {
-                                model.house.interactWithGrid(-stillNeeded, deltaTimeHours)
-                            }
-                        } else if (batteryOverride == BatteryOverride.STANDBY && model.house.isGridConnected) {
-                            model.currentBatteryFlow = 0.0
-                            model.currentGridFlow = -needed
-                            model.house.interactWithGrid(-needed, deltaTimeHours)
-                        } else {
-                            model.currentBatteryFlow = 0.0
-                            model.currentGridFlow = 0.0
-                            model.house.checkOverload(model.currentPvFlow, model.battery.currentChargeKw)
-                        }
+                        model.currentBatteryFlow = 0.0
+                        model.currentGridFlow = 0.0
+                        model.house.checkOverload(model.currentPvFlow, model.battery.currentChargeKw)
                     }
                 }
 

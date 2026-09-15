@@ -15,9 +15,7 @@ current_mode(balanced).
     <-  -battery_state(_);
         +battery_state(critical);
         .print("ALLARME: SoC critico (", V, "%)! Proteggo l'accumulo residuo.");
-        !do_action(battery_standby);
-        .print("[Richiesta] Chiedo a house_grid di ridurre i consumi.");
-        .send(house_grid, achieve, protect_battery(critical)).
+        !do_action(battery_standby).
 
 +battery_soc(_)
     <-  true.
@@ -53,14 +51,14 @@ current_mode(balanced).
         if (not current_mode(M)) {
             -current_mode(_);
             +current_mode(M);
-            if (M == direct) {
-                .print("House Grid avvisa: modalità DIRECT. Batteria non più in ricarica.");
-                !do_action(battery_standby);
-            } elif (M == selling) {
-                .print("House Grid avvisa: modalità SELLING. Scarico in rete.");
-                !do_action(battery_force_discharge);
+            if (M == selling) {
+                .print("House Grid avvisa: modalità SELLING. Bypasso l'accumulo: solo il PV va in rete.");
+                !do_action(battery_bypass);
             } elif (M == balanced) {
-                .print("House Grid avvisa: modalità BALANCED.");
+                .print("House Grid avvisa: modalità BALANCED. Opero normalmente.");
+                !do_action(battery_resume);
+            } elif (M == eco) {
+                .print("House Grid avvisa: modalità ECO. Priorità all'autoconsumo, opero normalmente.");
                 !do_action(battery_resume);
             };
         }.
@@ -69,16 +67,16 @@ current_mode(balanced).
 // ===== Hardware actions =====
 
 +!do_action(battery_standby)
-    <-  .print("[Hardware] Batteria in STANDBY.");
+    <-  .print("Batteria in STANDBY.");
         battery_standby.
 
 +!do_action(battery_resume)
-    <-  .print("[Hardware] Batteria operativa (RESUME).");
+    <-  .print("Batteria operativa (RESUME).");
         battery_resume.
 
-+!do_action(battery_force_discharge)
-    <-  .print("[Hardware] Batteria in scarica forzata verso la rete.");
-        battery_force_discharge.
++!do_action(battery_bypass)
+    <-  .print("Batteria bypassata (nessuna carica/scarica).");
+        battery_bypass.
 
 +!do_action(Other)
     <-  .print("AVVISO: azione '", Other, "' non gestita localmente, ignorata.").

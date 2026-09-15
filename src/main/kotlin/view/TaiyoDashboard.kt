@@ -17,7 +17,6 @@ fun TaiyoDashboard() {
             Column(modifier = Modifier.padding(16.dp).fillMaxSize()) {
 
                 Text("sistema TAIYO (Tick: ${model.timeStep})", style = MaterialTheme.typography.h4)
-                Text("Meteo attuale: ${model.weather.status.name}", style = MaterialTheme.typography.subtitle1)
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Row(modifier = Modifier.weight(1f)) {

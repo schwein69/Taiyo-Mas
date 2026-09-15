@@ -1,9 +1,9 @@
-package planning.domain
+package planning.plan
 
 import planning.Proposition
 import planning.StripsAction
 
-object HouseGridDomain {
+object HouseGridPlan {
     val actions = setOf(
 
         // ============ BLACKOUT ============
@@ -55,21 +55,6 @@ object HouseGridDomain {
             deleteEffects = setOf(Proposition("overload_risk"), Proposition("car_charging"))
         ),
 
-        // ============ NIGHT WITH LOW BATTERY ============
-
-        StripsAction(
-            name = "suspend_ev_for_night",
-            preconditions = setOf(Proposition("night_time"), Proposition("battery_low"), Proposition("car_charging")),
-            addEffects = setOf(Proposition("battery_protected"), Proposition("ev_paused")),
-            deleteEffects = setOf(Proposition("car_charging"))
-        ),
-
-        StripsAction(
-            name = "suspend_after_throttle",
-            preconditions = setOf(Proposition("night_time"), Proposition("battery_low"), Proposition("ev_throttled")),
-            addEffects = setOf(Proposition("battery_protected"), Proposition("ev_paused")),
-            deleteEffects = setOf(Proposition("ev_throttled"))
-        ),
 
         // ============ CAR CRITICAL-CHARGE REQUEST ============
 
@@ -96,22 +81,6 @@ object HouseGridDomain {
             preconditions = setOf(Proposition("priority_charge_active"), Proposition("car_recovered")),
             addEffects = setOf(Proposition("car_charging")),
             deleteEffects = setOf(Proposition("priority_charge_active"))
-        ),
-
-        // ============ HOUSE BATTERY PROTECTION ============
-
-        StripsAction(
-            name = "assist_battery_protection",
-            preconditions = setOf(Proposition("battery_low"), Proposition("car_charging"), Proposition("loads_connected")),
-            addEffects = setOf(Proposition("loads_disconnected"), Proposition("battery_assisted")),
-            deleteEffects = setOf(Proposition("loads_connected"))
-        ),
-
-        StripsAction(
-            name = "acknowledge_battery_protection",
-            preconditions = setOf(Proposition("battery_low")),
-            addEffects = setOf(Proposition("battery_acknowledged")),
-            deleteEffects = emptySet()
         ),
 
         // ============ RESTORE ============

@@ -93,9 +93,9 @@ panel_cleanliness(clean).
         } elif (M == balanced) {
             .print("House Grid avvisa: BALANCED. Ripristino distribuzione.");
             !do_action(set_balanced_mode);
-        } elif (M == direct) {
-            .print("House Grid avvisa: DIRECT. Continuo immissione.");
-            !do_action(set_direct_mode);
+        } elif (M == eco) {
+            .print("House Grid avvisa: ECO. Distribuzione invariata, priorità autoconsumo lato batteria/EV.");
+            !do_action(set_eco_mode);
         }.
 
 // ===== Panel cleanliness =====
@@ -132,6 +132,6 @@ panel_cleanliness(clean).
     <-  .print("Imposto inverter su MODALITÀ BILANCIATA");
         set_balanced_mode.
 
-+!do_action(set_direct_mode)
-    <-  .print("Imposto inverter su MODALITÀ DIRECT");
-        set_direct_mode.
++!do_action(set_eco_mode)
+    <-  .print("      -> Imposto inverter su MODALITÀ ECO");
+        set_eco_mode.

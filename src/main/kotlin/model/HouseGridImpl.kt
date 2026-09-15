@@ -47,14 +47,13 @@ class HouseGridImpl(
         }
     }
 
-
-    override fun balanceEvCharging(pvAvailableKw: Double, isCarPluggedIn: Boolean) {
+    override fun balanceEvCharging(pvAvailableKw: Double, secondarySourceKw: Double, isCarPluggedIn: Boolean) {
         if (!isCarPluggedIn || isBlackout) {
             evChargerKw = 0.0
             return
         }
 
-        val totalPowerAvailable = contractualGridPowerKw + pvAvailableKw
+        val totalPowerAvailable = pvAvailableKw + secondarySourceKw
         val powerLeftForEv = totalPowerAvailable - (essentialLoadKw + variableLoadKw)
 
         evChargerKw = if (powerLeftForEv > 0) minOf(powerLeftForEv, 7.4) else 0.0

@@ -17,7 +17,6 @@ world_fact(ev_throttled)           :- car(throttled).
 world_fact(battery_ok)             :- battery(ok).
 world_fact(battery_low)            :- battery(low).
 world_fact(overload_risk)          :- overload_risk.
-world_fact(night_time)             :- current_weather(night).
 world_fact(car_critical)           :- car(critical).
 world_fact(car_recovered)          :- car(recovered).
 world_fact(priority_charge_active) :- priority_charge(active).
@@ -117,16 +116,6 @@ world_fact(priority_charge_active) :- priority_charge(active).
         if (not current_weather(W)) {
             -current_weather(_);
             +current_weather(W);
-            if (W == night & battery(low) & car(charging)) {
-                .print("ATTENZIONE: È notte e la batteria è in stato critico!");
-                !build_world_state(State);
-                .print("Stato reale rilevato: ", State);
-                planning.CalculatePlan("house_grid", State, ["battery_protected"], Plan);
-                .print("Piano calcolato: ", Plan);
-                !execute_plan(Plan);
-                -car(_);
-                +car(paused);
-            };
         }.
 
 /* =========================================================
@@ -174,14 +163,6 @@ world_fact(priority_charge_active) :- priority_charge(active).
     <- .print("      -> [Hardware] Limito la ricarica dell'auto per evitare il sovraccarico");
        throttle_ev_charging.
 
-+!do_action(suspend_ev_for_night)
-    <- .print("      -> [Hardware] Blocco totalmente l'auto per non prosciugare la batteria di notte.");
-       pause_ev_charging.
-
-+!do_action(suspend_after_throttle)
-    <- .print("      -> [Hardware] Blocco totalmente l'auto (già limitata) per proteggere la batteria.");
-       pause_ev_charging.
-
 +!do_action(grant_priority_charge)
     <- .print("      -> [Hardware] Concedo ricarica prioritaria forzata all'auto.");
        force_grid_charging.
@@ -194,16 +175,12 @@ world_fact(priority_charge_active) :- priority_charge(active).
     <- .print("      -> [Hardware] Auto non più critica: revoco la ricarica prioritaria.");
        resume_ev_charging.
 
-+!do_action(assist_battery_protection)
-    <- .print("      -> [Hardware] Stacco i carichi non essenziali per assistere la batteria (auto in carica).");
-       disconnect_loads.
-
-+!do_action(acknowledge_battery_protection)
-    <- .print("Nessuna azione fisica necessaria: l'auto non sta caricando.").
-
 +!do_action(set_selling_mode)
     <- .print("      -> [Hardware] Comando il sistema per passare alla VENDITA TOTALE (Selling Mode).");
        set_selling_mode.
+
++!do_action(set_eco_mode)
+    <- .print("Nessuna azione fisica specifica: la modalità ECO agisce sul budget EV, non sull'inverter.").
 
 +!do_action(Other)
     <- .print("AVVISO: azione '", Other, "' non gestita localmente, ignorata.").
@@ -218,11 +195,11 @@ world_fact(priority_charge_active) :- priority_charge(active).
         .print("STRATEGIA: Passaggio a modalità BALANCED.");
         .broadcast(tell, operation_mode(balanced)).
 
-+system_mode(direct) : active_mode(M) & M \== direct
++system_mode(eco) : active_mode(M) & M \== eco
     <-  -active_mode(_);
-        +active_mode(direct);
-        .print("STRATEGIA: Passaggio a modalità DIRECT.");
-        .broadcast(tell, operation_mode(direct)).
+        +active_mode(eco);
+        .print("STRATEGIA: Passaggio a modalità ECO.");
+        .broadcast(tell, operation_mode(eco)).
 
 +system_mode(selling) : active_mode(M) & M \== selling
     <-  -active_mode(_);
@@ -233,20 +210,6 @@ world_fact(priority_charge_active) :- priority_charge(active).
 /* =========================================================
    REQUESTS FROM OTHER AGENTS
    ========================================================= */
-
-+!protect_battery(Status)[source(battery)]
-    <-  -battery(_);
-        if (Status == critical) { +battery(low); } else { +battery(ok); };
-        .print("Richiesta da battery (stato: ", Status, "): valuto lo stato reale per decidere...");
-        !build_world_state(State);
-        .print("Stato reale rilevato: ", State);
-        if (car(charging)) {
-            planning.CalculatePlan("house_grid", State, ["battery_assisted"], Plan);
-        } else {
-            planning.CalculatePlan("house_grid", State, ["battery_acknowledged"], Plan);
-        };
-        .print("Piano calcolato: ", Plan);
-        !execute_plan(Plan).
 
 +!force_ev_charge[source(car)]
     <-  .print("L'auto è in stato critico: valuto lo stato reale...");

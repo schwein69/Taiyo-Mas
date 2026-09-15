@@ -6,7 +6,7 @@ import jason.asSemantics.Unifier
 import jason.asSyntax.ASSyntax
 import jason.asSyntax.ListTerm
 import jason.asSyntax.Term
-import planning.domain.HouseGridDomain
+import planning.plan.HouseGridPlan
 
 class CalculatePlan : DefaultInternalAction() {
 
@@ -21,7 +21,7 @@ class CalculatePlan : DefaultInternalAction() {
             val goalState = goalList.map { Proposition(it.toString().replace("\"", "")) }.toSet()
 
             val domainActions = when (modelType) {
-                "house_grid" -> HouseGridDomain.actions
+                "house_grid" -> HouseGridPlan.actions
                 else -> {
                     ts.logger.severe("Dominio sconosciuto: $modelType")
                     return false

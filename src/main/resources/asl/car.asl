@@ -93,8 +93,8 @@ current_mode(balanced).
                 .print("House Grid avvisa: modalità SELLING.");
                 .print("Metto in pausa la ricarica per favorire la vendita del solare in rete.");
                 !do_action(stop_charging);
-            } elif (M == direct) {
-                .print("House Grid avvisa: modalità DIRECT. Bypass batteria, ricarica auto invariata.");
+            } elif (M == eco) {
+                .print("House Grid avvisa: modalità ECO. Ricarica solo da PV/batteria disponibile.");
                 !check_charging;
             } elif (M == balanced) {
                 .print("House Grid avvisa: modalità BALANCED. Riprendo la normale gestione.");
@@ -105,12 +105,21 @@ current_mode(balanced).
 
 // ===== Internal decision logic =====
 
-+!check_charging : charge_level(low) & grid_status(connected) & current_mode(M) & M \== selling & car_soc(_)
++!check_charging : car_soc(_) & charge_level(V) & V \== low
+    <- .print("Nessuna ricarica necessaria: SoC non nella fascia che la richiede.").
+
++!check_charging : car_soc(_) & charge_level(low) & not grid_status(connected)
+    <- .print("Ricarica non possibile: rete non disponibile in questo momento.").
+
++!check_charging : car_soc(_) & charge_level(low) & grid_status(connected) & current_mode(selling)
+    <- .print("Ricarica sospesa: modalità SELLING attiva, priorità alla vendita del solare.").
+
++!check_charging : car_soc(_) & charge_level(low) & grid_status(connected) & current_mode(M) & M \== selling
     <- .print("Avvio la ricarica intelligente.");
        !do_action(start_charging).
 
 +!check_charging
-    <- .print("Condizioni non adatte alla ricarica in questo momento.").
+    <-  true.
 
 
 // ===== Hardware actions =====

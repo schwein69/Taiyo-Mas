@@ -139,7 +139,7 @@ fun ControlsCard(model: Taiyo) {
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 ModeButton("BALANCED", model.mode == Mode.BALANCED) { model.mode = Mode.BALANCED }
-                ModeButton("DIRECT", model.mode == Mode.DIRECT) { model.mode = Mode.DIRECT }
+                ModeButton("ECO", model.mode == Mode.ECO) { model.mode = Mode.ECO }
                 ModeButton("SELLING", model.mode == Mode.SELLING) { model.mode = Mode.SELLING }
             }
 
