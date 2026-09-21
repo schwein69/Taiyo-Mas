@@ -3,9 +3,6 @@ current_weather(unknown).
 current_routing(balanced).
 panel_cleanliness(clean).
 
-
-// ===== Weather updates from the weather agent =====
-
 +weather(W)[source(weather)]
     <-  -weather(_)[source(weather)];
         if (not current_weather(W)) {
@@ -13,6 +10,8 @@ panel_cleanliness(clean).
             +current_weather(W);
             .print("Rilevato cambio meteo: ", W);
             !evaluate_weather_impact;
+            produce_power;
+            .send(battery, tell, pv_updated);
         }.
 
 // ===== Autonomous weather-driven decisions =====
@@ -133,5 +132,5 @@ panel_cleanliness(clean).
         set_balanced_mode.
 
 +!do_action(set_eco_mode)
-    <-  .print("      -> Imposto inverter su MODALITÀ ECO");
+    <-  .print("Imposto inverter su MODALITÀ ECO");
         set_eco_mode.

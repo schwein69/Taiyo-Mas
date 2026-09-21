@@ -11,9 +11,6 @@ class PanelImpl(
 ) : Panel {
 
     companion object {
-        // Probabilità che i pannelli si sporchino in un singolo tick,
-        // se attualmente puliti. Una volta sporchi restano tali finché
-        // non intervengono manualmente (nessuna pulizia automatica).
         private const val DIRT_CHANCE_PER_TICK = 0.03
     }
 

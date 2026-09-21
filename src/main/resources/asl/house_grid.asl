@@ -3,9 +3,12 @@ active_mode(balanced).
 current_weather(unknown).
 
 loads(connected).
-car(charging).
+car(paused).
 battery(ok).
 priority_charge(inactive).
+last_evaluated_mode(none).
+
+!evaluate_system_mode.
 
 
 world_fact(grid_offline)           :- grid_status(blackout).
@@ -13,10 +16,16 @@ world_fact(grid_connected)         :- grid_status(connected).
 world_fact(loads_disconnected)     :- loads(disconnected).
 world_fact(loads_connected)        :- loads(connected).
 world_fact(car_charging)           :- car(charging).
+world_fact(car_not_charging)       :- not car(charging).
 world_fact(ev_throttled)           :- car(throttled).
 world_fact(battery_ok)             :- battery(ok).
-world_fact(battery_low)            :- battery(low).
+world_fact(battery_ok)             :- battery(high).
+world_fact(battery_low)            :- battery(critical).
+world_fact(battery_high)           :- battery(high).
 world_fact(overload_risk)          :- overload_risk.
+world_fact(night_time)             :- current_weather(night).
+world_fact(bad_weather)            :- current_weather(rainy).
+world_fact(bad_weather)            :- current_weather(foggy).
 world_fact(car_critical)           :- car(critical).
 world_fact(car_recovered)          :- car(recovered).
 world_fact(priority_charge_active) :- priority_charge(active).
@@ -25,23 +34,65 @@ world_fact(priority_charge_active) :- priority_charge(active).
     <-  .findall(Fact, world_fact(Fact), State).
 
 /* =========================================================
+   SYSTEM MODE SELECTION
+   ========================================================= */
+
+@[atomic]
++!evaluate_system_mode
+    <-  !build_world_state(State);
+        if (car(charging)) {
+            if (.member(bad_weather, State) | .member(night_time, State)) {
+                Goal = "preferred_mode_eco";
+                DesiredMode = eco;
+            } else {
+                Goal = "preferred_mode_balanced";
+                DesiredMode = balanced;
+            };
+        } else {
+            if (battery(high)) {
+                Goal = "preferred_mode_selling";
+                DesiredMode = selling;
+            } elif (.member(bad_weather, State)) {
+                Goal = "preferred_mode_eco";
+                DesiredMode = eco;
+            } elif (.member(night_time, State)) {
+                Goal = "preferred_mode_eco";
+                DesiredMode = eco;
+            } else {
+                Goal = "preferred_mode_balanced";
+                DesiredMode = balanced;
+            };
+        };
+        if (not last_evaluated_mode(DesiredMode)) {
+            -last_evaluated_mode(_);
+            +last_evaluated_mode(DesiredMode);
+            .print("Modalità preferita determinata: ", DesiredMode);
+            planning.CalculatePlan("house_grid", State, [Goal], Plan);
+            .print("Piano modalità calcolato: ", Plan);
+            !execute_plan(Plan);
+        }.
+
+/* =========================================================
    CAR CHARGING STATUS SYNC
    ========================================================= */
 
 +car_charging_status(charging)[source(car)] : not car(charging)
     <-  -car(_);
         +car(charging);
-        .print("L'agente car conferma: ricarica in corso.").
+        .print("L'agente car conferma: ricarica in corso.");
+        !evaluate_system_mode.
 
 +car_charging_status(paused)[source(car)] : not car(paused)
     <-  -car(_);
         +car(paused);
-        .print("L'agente car conferma: ricarica sospesa.").
+        .print("L'agente car conferma: ricarica sospesa.");
+        !evaluate_system_mode.
 
 /* =========================================================
    BLACKOUT / GRID RESTORE
    ========================================================= */
 
+@[atomic]
 +blackout_active
     <-  -+grid_status(blackout);
         .print("ALLARME: Rilevato Blackout della rete elettrica esterna");
@@ -56,6 +107,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
         +car(paused);
         .broadcast(tell, grid_status(blackout)).
 
+@[atomic]
 +grid_connected
     <-  ?grid_status(S);
         if (S == blackout) {
@@ -77,6 +129,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
    OVERLOAD RISK
    ========================================================= */
 
+@[atomic]
 +overload_risk : car(charging)
     <-  .print("ATTENZIONE: Rilevato Sovraccarico");
         !build_world_state(State);
@@ -87,6 +140,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
         -car(_);
         +car(throttled).
 
+@[atomic]
 -overload_risk : car(throttled) & grid_status(connected) & battery(ok)
     <-  .print("INFO: Rischio sovraccarico rientrato. Ripristino i carichi.");
         !build_world_state(State);
@@ -98,14 +152,21 @@ world_fact(priority_charge_active) :- priority_charge(active).
         +car(charging).
 
 /* =========================================================
-   BATTERY PROTECTION
+   BATTERY STATUS SYNC
    ========================================================= */
 
-+battery_status(ok)[source(A)] : not battery(ok)
-    <-  -battery(_);
-        +battery(ok);
-        .print("L'agente ", A, " segnala batteria tornata a livelli normali.");
-        !do_action(reconnect_loads).
+@[atomic]
++battery_status(S)[source(A)]
+    <-  -battery_status(_)[source(A)];
+        if (not battery(S)) {
+            -battery(_);
+            +battery(S);
+            .print("L'agente ", A, " segnala batteria: ", S, ".");
+            if (S \== critical) {
+                !do_action(reconnect_loads);
+            };
+            !evaluate_system_mode;
+        }.
 
 /* =========================================================
    WEATHER
@@ -116,6 +177,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
         if (not current_weather(W)) {
             -current_weather(_);
             +current_weather(W);
+            !evaluate_system_mode;
         }.
 
 /* =========================================================
@@ -163,6 +225,9 @@ world_fact(priority_charge_active) :- priority_charge(active).
     <- .print("      -> [Hardware] Limito la ricarica dell'auto per evitare il sovraccarico");
        throttle_ev_charging.
 
++!do_action(acknowledge_ev_already_safe)
+    <- .print("Auto già non in carica: nessuna azione necessaria per la sua sicurezza.").
+
 +!do_action(grant_priority_charge)
     <- .print("      -> [Hardware] Concedo ricarica prioritaria forzata all'auto.");
        force_grid_charging.
@@ -171,46 +236,59 @@ world_fact(priority_charge_active) :- priority_charge(active).
     <- .print("      -> [Hardware] Rete assente: stacco i carichi per proteggere la batteria mentre l'auto attende.");
        disconnect_loads.
 
++!do_action(acknowledge_charge_already_deferred)
+    <- .print("Carichi già staccati: la richiesta dell'auto resta in attesa, nessuna azione ulteriore.").
+
 +!do_action(revoke_priority_charge)
     <- .print("      -> [Hardware] Auto non più critica: revoco la ricarica prioritaria.");
        resume_ev_charging.
 
-+!do_action(set_selling_mode)
-    <- .print("      -> [Hardware] Comando il sistema per passare alla VENDITA TOTALE (Selling Mode).");
++!do_action(select_selling_mode)
+    <- .print("      -> [Strategia] Seleziono modalità SELLING.");
        set_selling_mode.
 
-+!do_action(set_eco_mode)
-    <- .print("Nessuna azione fisica specifica: la modalità ECO agisce sul budget EV, non sull'inverter.").
++!do_action(select_eco_mode_weather)
+    <- .print("      -> [Strategia] Seleziono modalità ECO (meteo avverso).");
+       set_eco_mode.
+
++!do_action(select_eco_mode_night)
+    <- .print("      -> [Strategia] Seleziono modalità ECO (notte).");
+       set_eco_mode.
+
++!do_action(select_balanced_mode)
+    <- .print("      -> [Strategia] Seleziono modalità BALANCED.");
+       set_balanced_mode.
 
 +!do_action(Other)
     <- .print("AVVISO: azione '", Other, "' non gestita localmente, ignorata.").
 
 /* =========================================================
-   OPERATING MODE STRATEGIES
+   OPERATING MODE LOOP-BACK
    ========================================================= */
 
 +system_mode(balanced) : active_mode(M) & M \== balanced
     <-  -active_mode(_);
         +active_mode(balanced);
-        .print("STRATEGIA: Passaggio a modalità BALANCED.");
+        .print("STRATEGIA CONFERMATA: BALANCED.");
         .broadcast(tell, operation_mode(balanced)).
 
 +system_mode(eco) : active_mode(M) & M \== eco
     <-  -active_mode(_);
         +active_mode(eco);
-        .print("STRATEGIA: Passaggio a modalità ECO.");
+        .print("STRATEGIA CONFERMATA: ECO.");
         .broadcast(tell, operation_mode(eco)).
 
 +system_mode(selling) : active_mode(M) & M \== selling
     <-  -active_mode(_);
         +active_mode(selling);
-        .print("STRATEGIA: Passaggio a modalità SELLING.");
+        .print("STRATEGIA CONFERMATA: SELLING.");
         .broadcast(tell, operation_mode(selling)).
 
 /* =========================================================
    REQUESTS FROM OTHER AGENTS
    ========================================================= */
 
+@[atomic]
 +!force_ev_charge[source(car)]
     <-  .print("L'auto è in stato critico: valuto lo stato reale...");
         -car(_);
@@ -228,6 +306,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
         };
         .print("Piano calcolato: ", Plan).
 
+@[atomic]
 +!cancel_force_ev_charge[source(car)]
     <-  .print("L'auto non è più in stato critico.");
         -car(_);
@@ -250,4 +329,4 @@ world_fact(priority_charge_active) :- priority_charge(active).
 
 +car_is_full[source(car)]
     <-  .print("L'auto è carica. Attivo modalità di Vendita!");
-        !do_action(set_selling_mode).
+        !evaluate_system_mode.
