@@ -14,8 +14,6 @@ panel_cleanliness(clean).
             .send(battery, tell, pv_updated);
         }.
 
-// ===== Autonomous weather-driven decisions =====
-
 +!evaluate_weather_impact : current_weather(night)
     <-  if (inverter_state(active)) {
             .print("È notte: produzione nulla. Metto l'inverter in STANDBY.");
@@ -46,8 +44,6 @@ panel_cleanliness(clean).
 +!evaluate_weather_impact
     <-  true.
 
-// ===== Energy flow routing (for logging/status only) =====
-
 +pv_flow(combined_distribution) : not current_routing(hybrid)
     <-  -+current_routing(hybrid);
         .print("Distribuzione ibrida.").
@@ -63,8 +59,6 @@ panel_cleanliness(clean).
 +pv_flow(full_grid_injection) : not current_routing(grid_only)
     <-  -+current_routing(grid_only);
         .print("Immissione totale in rete.").
-
-// ===== Reactions to other agents' messages =====
 
 +grid_status(G)[source(A)]
     <-  -grid_status(_)[source(A)];
@@ -97,8 +91,6 @@ panel_cleanliness(clean).
             !do_action(set_eco_mode);
         }.
 
-// ===== Panel cleanliness =====
-
 +panel_dirty : not panel_cleanliness(dirty)
     <-  -panel_cleanliness(_);
         +panel_cleanliness(dirty);
@@ -108,8 +100,6 @@ panel_cleanliness(clean).
     <-  -panel_cleanliness(_);
         +panel_cleanliness(clean);
         .print("Pannelli puliti: efficienza di conversione ripristinata al 100%.").
-
-// ===== Hardware actions =====
 
 +!do_action(panel_standby)
     <-  .print("Standby inverter fotovoltaico");

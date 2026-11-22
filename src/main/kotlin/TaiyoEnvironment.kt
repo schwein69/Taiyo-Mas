@@ -58,12 +58,14 @@ class TaiyoEnvironment : Environment() {
         val actSimulateTrip: Literal = Literal.parseLiteral("simulate_trip")
         val actResetEvOverride: Literal = Literal.parseLiteral("reset_ev_override")
 
-
         const val actChangeWeather: String = "change_weather"
         val actProducePower: Literal = Literal.parseLiteral("produce_power")
         val actUpdateBattery: Literal = Literal.parseLiteral("update_battery")
-        val actRequestCarTrip: Literal = Literal.parseLiteral("request_car_trip")
+
+        val actRequestTrip: Literal = Literal.parseLiteral("trip_requested")
         val actPlugInCar: Literal = Literal.parseLiteral("plug_in_car")
+        val actTriggerBlackout: Literal = Literal.parseLiteral("trigger_blackout")
+        val actResolveBlackout: Literal = Literal.parseLiteral("resolve_blackout")
 
         const val MAX_BATTERY_DISCHARGE_RATE_KW = 3.0
         const val ACTION_DELAY_IN_MS = 300L
@@ -83,11 +85,7 @@ class TaiyoEnvironment : Environment() {
         this.logger = Logger.getLogger("TaiyoEnvironment")
         this.logger.info("Initializing TAIYO-MAS Environment...")
         this.model = GuiApp.sharedModel
-        // No background loop: every physical change now happens as a
-        // direct consequence of a specific agent's specific action.
-        // The only remaining "clock" in the whole system lives inside
-        // weather.asl (a .wait-based self-scheduling loop) — everything
-        // else cascades from there via agent-to-agent messages.
+
     }
 
     override fun getPercepts(agName: String): Collection<Literal> {
@@ -178,7 +176,7 @@ class TaiyoEnvironment : Environment() {
             actSetEfficiencyFactor -> result = executeSetEfficiencyFactor(agName, action)
 
             actSetSellingMode.functor -> { model.mode = SELLING; result = true }
-            actSetBalancedMode.functor -> { model.mode =BALANCED; result = true }
+            actSetBalancedMode.functor -> { model.mode = BALANCED; result = true }
             actSetEcoMode.functor -> { model.mode = ECO; result = true }
 
             actPauseEvCharging.functor -> {
@@ -211,8 +209,11 @@ class TaiyoEnvironment : Environment() {
             actChangeWeather -> result = executeChangeWeather(agName, action)
             actProducePower.functor -> result = executeProducePower(agName)
             actUpdateBattery.functor -> result = executeUpdateBattery(agName)
-            actRequestCarTrip.functor -> result = try { model.car.requestTrip(); true } catch (_: Exception) { false }
+
+            actRequestTrip.functor -> result = try { model.car.requestTrip(); true } catch (_: Exception) { false }
             actPlugInCar.functor -> result = try { model.car.plugIn(); true } catch (_: Exception) { false }
+            actTriggerBlackout.functor -> result = try { model.house.triggerInternalBlackout(); true } catch (_: Exception) { false }
+            actResolveBlackout.functor -> result = try { model.house.resolveInternalBlackout(); true } catch (_: Exception) { false }
 
             else -> {
                 System.err.println("Unknown action: $action by agent $agName")
@@ -293,7 +294,7 @@ class TaiyoEnvironment : Environment() {
         return try {
             model.car.unplug()
             evChargeOverride = EvChargeOverride.NORMAL
-            logger.info("[$agentName] executed unplug_car. Charging complete, car auto-disconnected.")
+            logger.info("[$agentName] executed unplug_car. New SoC: ${model.car.soc}%.")
             true
         } catch (_: Exception) { false }
     }

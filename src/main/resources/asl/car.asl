@@ -3,6 +3,25 @@ charge_level(ok).
 grid_status(connected).
 current_mode(balanced).
 
+!keep_deciding_trips.
+
++!keep_deciding_trips
+    <-  .wait(4000);
+        ?tripDecisionChance(R);
+        if (car_state(disconnected)) {
+            if (car_soc(V) & V > 20 & R < 0.10) {
+                trip_requested;
+            } elif (R < 0.30) {
+                plug_in_car;
+            };
+        } elif (car_state(connected) & R < 0.05) {
+            .print("Decido di partire per un viaggio, interrompendo la ricarica in corso.");
+            trip_requested;
+        };
+        !keep_deciding_trips.
+
+tripDecisionChance(R) :- .random(R).
+
 // ===== Physical plug state and charging goal =====
 
 +car_plugged_in : not car_state(connected)
@@ -29,14 +48,20 @@ current_mode(balanced).
     <-  true.
 
 
-// ===== Trip request from the GUI =====
+// ===== Trip request =====
+// A trip can now start whether the car is plugged in or not. If it's
+// plugged in and charging, this interrupts charging immediately
+// (unplug), regardless of current SoC — leaving early is a normal
+// thing a driver does, not tied to the 80% "charge complete" threshold.
 
 +trip_requested : car_state(disconnected)
     <-  .print("Richiesta di viaggio ricevuta. Avvio simulazione del percorso...");
         !do_action(simulate_trip).
 
 +trip_requested : car_state(connected)
-    <-  .print("Richiesta di viaggio rifiutata: l'auto è ancora collegata alla presa. Scollegala prima di partire.").
+    <-  .print("Richiesta di viaggio ricevuta: interrompo la ricarica per partire.");
+        !do_action(stop_charging);
+        !do_action(unplug_car_for_trip).
 
 
 // ===== Battery level thresholds: critical < 15% | low 15-79% | ok >= 80% =====
@@ -136,6 +161,10 @@ current_mode(balanced).
 
 +!do_action(unplug_car)
     <- .print("[Hardware] Scollegamento automatico dell'auto (ricarica all'80% completata)");
+       unplug_car.
+
++!do_action(unplug_car_for_trip)
+    <- .print("Scollegamento anticipato: l'auto parte per un viaggio.");
        unplug_car.
 
 +!do_action(simulate_trip)

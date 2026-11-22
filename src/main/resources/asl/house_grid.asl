@@ -9,6 +9,19 @@ priority_charge(inactive).
 last_evaluated_mode(none).
 
 !evaluate_system_mode.
+!keep_monitoring_grid.
+
++!keep_monitoring_grid
+    <-  .wait(6000);
+        ?blackoutDecisionChance(R);
+        if (grid_status(connected) & R < 0.05 & not battery(critical)) {
+            trigger_blackout;
+        } elif (grid_status(blackout) & R < 0.4) {
+            resolve_blackout;
+        };
+        !keep_monitoring_grid.
+
+blackoutDecisionChance(R) :- .random(R).
 
 
 world_fact(grid_offline)           :- grid_status(blackout).

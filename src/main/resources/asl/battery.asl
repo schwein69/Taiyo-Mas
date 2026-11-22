@@ -2,11 +2,9 @@ grid_status(connected).
 battery_state(ok).
 current_mode(balanced).
 
-
 +pv_updated[source(panels)]
-    <-  update_battery.
-
-// ===== State of Charge management: critical <20% | ok 20-79% | high >=80% =====
+    <-  -pv_updated[source(panels)];
+        update_battery.
 
 +battery_soc(V) : V < 20 & not battery_state(critical)
     <-  -battery_state(_);
@@ -36,9 +34,6 @@ current_mode(balanced).
 +battery_flow(discharging) <- .print("Flusso: IN SCARICA.").
 +battery_flow(idle)        <- .print("Flusso: FERMO.").
 
-
-// ===== Grid status updates from other agents =====
-
 +grid_status(G)[source(A)]
     <-  -grid_status(_)[source(A)];
         if (not grid_status(G)) {
@@ -54,9 +49,6 @@ current_mode(balanced).
                 !do_action(battery_resume);
             };
         }.
-
-
-// ===== Operating mode updates from house_grid =====
 
 +operation_mode(M)[source(house_grid)]
     <-  -operation_mode(_)[source(house_grid)];
@@ -74,9 +66,6 @@ current_mode(balanced).
                 !do_action(battery_resume);
             };
         }.
-
-
-// ===== Hardware actions =====
 
 +!do_action(battery_standby)
     <-  .print("[Hardware] Batteria in STANDBY.");
