@@ -5,14 +5,12 @@ panel_cleanliness(clean).
 
 +weather(W)[source(weather)]
     <-  -weather(_)[source(weather)];
-        if (not current_weather(W)) {
-            -current_weather(_);
-            +current_weather(W);
-            .print("Rilevato cambio meteo: ", W);
-            !evaluate_weather_impact;
-            produce_power;
-            .send(battery, tell, pv_updated);
-        }.
+        -current_weather(_);
+        +current_weather(W);
+        .print("Rilevato cambio meteo: ", W);
+        !evaluate_weather_impact;
+        produce_power;
+        .send(battery, tell, pv_updated).
 
 +!evaluate_weather_impact : current_weather(night)
     <-  if (inverter_state(active)) {
@@ -45,19 +43,23 @@ panel_cleanliness(clean).
     <-  true.
 
 +pv_flow(combined_distribution) : not current_routing(hybrid)
-    <-  -+current_routing(hybrid);
+    <-  -current_routing(_);
+        +current_routing(hybrid);
         .print("Distribuzione ibrida.").
 
 +pv_flow(high_load_all_sources_to_house) : not current_routing(house_only)
-    <-  -+current_routing(house_only);
+    <-  -current_routing(_);
+        +current_routing(house_only);
         .print("Pannelli, batteria e rete alimentano la casa.").
 
 +pv_flow(battery_full_surplus_to_grid) : not current_routing(house_and_grid)
-    <-  -+current_routing(house_and_grid);
+    <-  -current_routing(_);
+        +current_routing(house_and_grid);
         .print("BATTERIA PIENA. Alimento la casa e immetto surplus in rete.").
 
 +pv_flow(full_grid_injection) : not current_routing(grid_only)
-    <-  -+current_routing(grid_only);
+    <-  -current_routing(_);
+        +current_routing(grid_only);
         .print("Immissione totale in rete.").
 
 +grid_status(G)[source(A)]

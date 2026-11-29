@@ -187,11 +187,9 @@ world_fact(priority_charge_active) :- priority_charge(active).
 
 +weather_status(W)[source(weather)]
     <-  -weather_status(_)[source(weather)];
-        if (not current_weather(W)) {
-            -current_weather(_);
-            +current_weather(W);
-            !evaluate_system_mode;
-        }.
+        -current_weather(_);
+        +current_weather(W);
+        !evaluate_system_mode.
 
 /* =========================================================
    PLAN EXECUTION
@@ -205,10 +203,6 @@ world_fact(priority_charge_active) :- priority_charge(active).
 
 -!execute_plan(_)
     <-  .print("ERRORE: esecuzione del piano fallita, nessuna azione applicata.").
-
-/* =========================================================
-   HARDWARE ACTIONS
-   ========================================================= */
 
 +!do_action(disconnect_loads)
     <- .print("      -> [Hardware] Stacco i carichi non essenziali di casa.");

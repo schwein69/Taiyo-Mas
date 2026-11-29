@@ -49,4 +49,45 @@ class BatteryImplTest {
         assertEquals(0.0, battery.currentChargeKw, "La carica non deve mai scendere sotto lo 0.0")
         assertEquals(0, battery.soc, "Il SoC minimo deve restare 0%")
     }
+
+    @Test
+    fun `charge con valore zero non modifica lo stato`() {
+        battery.charge(0.0)
+        assertEquals(initialCharge, battery.currentChargeKw, "Una charge(0.0) non deve alterare la carica")
+        assertEquals(50, battery.soc)
+    }
+
+    @Test
+    fun `discharge con valore zero non modifica lo stato`() {
+        battery.discharge(0.0)
+        assertEquals(initialCharge, battery.currentChargeKw, "Una discharge(0.0) non deve alterare la carica")
+        assertEquals(50, battery.soc)
+    }
+
+    @Test
+    fun `discharge esatto porta la carica esattamente a zero`() {
+        battery.discharge(initialCharge)
+
+        assertEquals(0.0, battery.currentChargeKw, "Scaricare esattamente la carica disponibile deve azzerarla")
+        assertEquals(0, battery.soc)
+    }
+
+    @Test
+    fun `cariche successive si accumulano correttamente fino al limite`() {
+        battery.charge(2.0)
+        battery.charge(2.0)
+        assertEquals(9.0, battery.currentChargeKw, "5.0 + 2.0 + 2.0 = 9.0 kW")
+
+        battery.charge(5.0)
+        assertEquals(capacity, battery.currentChargeKw, "Deve fermarsi al massimo di 10 kW anche con cariche successive")
+        assertEquals(100, battery.soc)
+    }
+
+    @Test
+    fun `charge e discharge alternate si compensano correttamente`() {
+        battery.charge(3.0)
+        battery.discharge(3.0)
+        assertEquals(initialCharge, battery.currentChargeKw, "Charge e discharge della stessa quantità devono annullarsi")
+        assertEquals(50, battery.soc)
+    }
 }

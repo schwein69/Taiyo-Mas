@@ -10,58 +10,135 @@ class HouseGridImplTest {
 
     private lateinit var house: HouseGridImpl
 
+    // Rete contrattuale 3.0 kW, carico essenziale 0.5 kW.
+    private val gridSecondaryKw = 3.0
+
     @BeforeTest
     fun setUp() {
-        // Contatore rete = 3.0 kW, Carico essenziale = 0.5 kW
-        house = HouseGridImpl(
-            contractualGridPowerKw = 3.0,
-            essentialLoadKw = 0.5
+        house = HouseGridImpl(contractualGridPowerKw = 3.0, essentialLoadKw = 0.5)
+    }
+
+    @Test
+    fun `l'auto con energia abbondante assorbe al massimo 7_4 kW`() {
+        house.balanceEvCharging(50.0, 50.0, true)
+
+        assertEquals(7.4, house.evChargerKw)
+    }
+
+    @Test
+    fun `l'auto con poca energia assorbe solo il residuo`() {
+        house.balanceEvCharging(0.5, gridSecondaryKw, true)
+
+        assertEquals(3.0, house.evChargerKw, "0.5 PV + 3.0 rete - 0.5 essenziale = 3.0 kW")
+    }
+
+    @Test
+    fun `auto scollegata o casa in blackout hanno assorbimento zero`() {
+        house.balanceEvCharging(5.0, gridSecondaryKw, false)
+        assertEquals(0.0, house.evChargerKw)
+
+        house.triggerInternalBlackout()
+        house.balanceEvCharging(5.0, gridSecondaryKw, true)
+        assertEquals(0.0, house.evChargerKw)
+    }
+
+    @Test
+    fun `con fonte secondaria zero (SELLING) l'auto usa solo il PV`() {
+        house.balanceEvCharging(5.0, 0.0, true)
+        assertEquals(4.5, house.evChargerKw, "PV 5.0 - essenziale 0.5")
+
+        house.balanceEvCharging(0.0, 0.0, true)
+        assertEquals(0.0, house.evChargerKw, "Senza PV ne' fonte secondaria non resta nulla")
+    }
+
+
+    @Test
+    fun `il carico variabile e' in 0-3_5 kW e riduce la potenza per l'auto`() {
+        val pv = 2.0
+        repeat(50) {
+            house.simulateOccupantBehavior()
+            assertTrue(house.variableLoadKw in 0.0..<3.5, "Fuori range: ${house.variableLoadKw}")
+
+            house.balanceEvCharging(pv, gridSecondaryKw, true)
+            val left = pv + gridSecondaryKw - (house.essentialLoadKw + house.variableLoadKw)
+            assertEquals(if (left > 0) minOf(left, 7.4) else 0.0, house.evChargerKw, 1e-9)
+        }
+    }
+
+    @Test
+    fun `il consumo totale e' essenziale piu' variabile piu' auto`() {
+        house.simulateOccupantBehavior()
+        house.balanceEvCharging(5.0, gridSecondaryKw, true)
+
+        assertEquals(
+            house.essentialLoadKw + house.variableLoadKw + house.evChargerKw,
+            house.currentConsumptionKw,
+            1e-9
         )
     }
 
+
     @Test
-    fun `test auto collegata in abbondanza solare carica al massimo`() {
-        val pvAvailable = 5.0
-        val isCarPluggedIn = true
+    fun `disconnectNonEssentialLoads azzera il variabile e lascia l'auto`() {
+        house.simulateOccupantBehavior()
+        house.balanceEvCharging(5.0, gridSecondaryKw, true)
+        val evBefore = house.evChargerKw
 
-        house.balanceEvCharging(pvAvailable, isCarPluggedIn)
+        house.disconnectNonEssentialLoads()
 
-        assertEquals(7.4, house.evChargerKw, "L'auto dovrebbe assorbire il suo massimo fisico di 7.4 kW")
+        assertTrue(house.areLoadsDisconnected)
+        assertEquals(0.0, house.variableLoadKw)
+        assertEquals(evBefore, house.evChargerKw)
+        assertEquals(house.essentialLoadKw + evBefore, house.currentConsumptionKw, 1e-9)
+
+        house.reconnectLoads()
+        assertFalse(house.areLoadsDisconnected)
     }
 
     @Test
-    fun `test auto collegata con poca energia si limita ai watt rimanenti`() {
-        val pvAvailable = 0.5
-        val isCarPluggedIn = true
-
-        house.balanceEvCharging(pvAvailable, isCarPluggedIn)
-
-        assertEquals(3.0, house.evChargerKw, "L'auto deve assorbire solo l'energia rimanente (3.0 kW)")
-    }
-
-    @Test
-    fun `test auto scollegata o in blackout ha assorbimento zero`() {
-        house.balanceEvCharging(pvAvailableKw = 5.0, isCarPluggedIn = false)
-        assertEquals(0.0, house.evChargerKw, "Se l'auto è scollegata l'assorbimento deve essere 0")
+    fun `il blackout azzera variabile, auto e consumo e si risolve`() {
+        house.simulateOccupantBehavior()
+        house.balanceEvCharging(5.0, gridSecondaryKw, true)
 
         house.triggerInternalBlackout()
-        house.balanceEvCharging(pvAvailableKw = 5.0, isCarPluggedIn = true)
-        assertEquals(0.0, house.evChargerKw, "Durante un blackout la ricarica deve essere 0")
+
+        assertTrue(house.isBlackout)
+        assertEquals(0.0, house.variableLoadKw)
+        assertEquals(0.0, house.evChargerKw)
+        assertEquals(0.0, house.currentConsumptionKw)
+
+        house.resolveInternalBlackout()
+        assertFalse(house.isBlackout)
     }
 
     @Test
-    fun `test disconnectNonEssentialLoads spegne carichi variabili e ricarica auto`() {
-        house.balanceEvCharging(pvAvailableKw = 5.0, isCarPluggedIn = true)
-        assertTrue(house.evChargerKw > 0.0)
-        house.disconnectNonEssentialLoads()
-        assertTrue(house.areLoadsDisconnected, "Il flag areLoadsDisconnected deve essere true")
-        assertEquals(0.0, house.evChargerKw, "L'auto si deve spegnere")
-        assertEquals(house.essentialLoadKw, house.currentConsumptionKw, "Deve restare attivo solo il carico essenziale")
+    fun `checkOverload fa scattare il blackout solo se PV e batteria non coprono`() {
+        // consumo = 0.5 essenziale + 7.4 auto = 7.9 kW > 3.0 kW di rete
+        house.balanceEvCharging(10.0, gridSecondaryKw, true)
+        house.checkOverload(pvAvailableKw = 10.0, batteryAvailableKw = 0.0)
+        assertFalse(house.isBlackout, "Rete 3.0 + PV 10.0 coprono 7.9 kW")
+
+        house.checkOverload(pvAvailableKw = 0.0, batteryAvailableKw = 0.0)
+        assertTrue(house.isBlackout, "7.9 kW > 3.0 kW: deve scattare il blackout")
     }
 
+    // --- scambi con la rete ---
+
     @Test
-    fun `test isolamento dalla rete attiva la modalita isola`() {
+    fun `interactWithGrid accumula import ed export e si ferma se la casa e' isolata`() {
+        house.interactWithGrid(netPowerKw = -2.0, deltaTimeHours = 1.0)
+        house.interactWithGrid(netPowerKw = 1.5, deltaTimeHours = 2.0)
+        assertEquals(2.0, house.totalImportedKwh, "Potenza negativa = prelievo")
+        assertEquals(3.0, house.totalExportedKwh, "1.5 kW per 2 h = 3.0 kWh immessi")
+
         house.disconnectFromGrid()
-        assertFalse(house.isGridConnected, "La casa deve risultare scollegata dalla rete")
+        assertFalse(house.isGridConnected)
+        house.interactWithGrid(netPowerKw = -5.0, deltaTimeHours = 1.0)
+        house.interactWithGrid(netPowerKw = 5.0, deltaTimeHours = 1.0)
+        assertEquals(2.0, house.totalImportedKwh, "Da isolata nulla deve cambiare")
+        assertEquals(3.0, house.totalExportedKwh)
+
+        house.reconnectToGrid()
+        assertTrue(house.isGridConnected)
     }
 }
