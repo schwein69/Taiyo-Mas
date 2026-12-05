@@ -3,9 +3,11 @@ package environment
 import TaiyoEnvironment
 import jason.asSyntax.ASSyntax
 import jason.asSyntax.Literal
-import jason.asSyntax.Structure
+import jason.asSyntax.NumberTerm
+import jason.asSyntax.Term
 import kotlin.test.*
 import model.Mode.*
+import model.WeatherStatus
 import view.GuiApp
 
 class TaiyoEnvironmentTest {
@@ -13,10 +15,13 @@ class TaiyoEnvironmentTest {
     private lateinit var env: TaiyoEnvironment
     private val agentName = "test_agent"
 
+    private val model get() = GuiApp.sharedModel
+
     @BeforeTest
     fun setUp() {
         env = TaiyoEnvironment()
         env.init(arrayOf())
+        resetModel()
     }
 
     @AfterTest
@@ -24,211 +29,276 @@ class TaiyoEnvironmentTest {
         env.stop()
     }
 
+    // Helpers
+
+    /** Restores the shared singleton model to a known state (BALANCED, sunny, no blackout, car unplugged). */
+    private fun resetModel() {
+        val m = model
+        m.mode = BALANCED
+        m.weather.status = WeatherStatus.SUNNY
+        m.house.resolveInternalBlackout()
+        m.house.reconnectToGrid()
+        m.house.reconnectLoads()
+        m.car.unplug()
+        m.car.clearTripRequest()
+        m.house.balanceEvCharging(0.0, 0.0, false)
+        m.panels.isClean = true
+        m.currentPvFlow = 0.0
+        m.currentBatteryFlow = 0.0
+        m.currentGridFlow = 0.0
+        setBatteryCharge(5.0)
+    }
+
+    /** Sets the home battery to exactly [kw] by emptying it and recharging. */
+    private fun setBatteryCharge(kw: Double) {
+        model.battery.discharge(model.battery.capacityKw)
+        model.battery.charge(kw)
+    }
+
+    /** Executes a Jason action on the environment; returns its success flag. */
+    private fun act(name: String, vararg terms: Term): Boolean =
+        env.executeAction(agentName, ASSyntax.createStructure(name, *terms))
+
+    /** Current percepts of [agent] as a list. */
+    private fun percepts(agent: String): List<Literal> = env.getPercepts(agent).toList()
+
+    /** True if [agent] perceives a literal whose text equals [text] (e.g. `"system_mode(eco)"`). */
+    private fun has(agent: String, text: String): Boolean = percepts(agent).any { it.toString() == text }
+
+    /** True if [agent] perceives any literal with the given [functor], whatever its arguments. */
+    private fun hasFunctor(agent: String, functor: String): Boolean = percepts(agent).any { it.functor == functor }
+
+    /** Numeric first argument of the percept [functor] for [agent], or null if absent. */
+    private fun numberOf(agent: String, functor: String): Double? =
+        percepts(agent).firstOrNull { it.functor == functor }?.let { (it.getTerm(0) as NumberTerm).solve() }
+
+    // Base actions
 
     @Test
     fun `test azione sconosciuta restituisce false`() {
-        val unknownAction = Literal.parseLiteral("azione_inesistente") as Structure
-        val result = env.executeAction(agentName, unknownAction)
-        assertFalse(result, "Un'azione non riconosciuta deve restituire false")
+        assertFalse(act("azione_inesistente"))
     }
 
     @Test
-    fun `test azioni house grid disconnect_loads e reconnect_loads`() {
-        val model = GuiApp.sharedModel
+    fun `test azione riuscita notifica la GUI, azione fallita no`() {
+        val before = GuiApp.triggerUpdate
+        assertTrue(act("set_balanced_mode"))
+        assertTrue(GuiApp.triggerUpdate > before)
 
-        val resDisconnect = env.executeAction(agentName, TaiyoEnvironment.actDisconnectLoads as Structure)
-        assertTrue(resDisconnect)
-        assertTrue(model.house.areLoadsDisconnected)
-
-        val resReconnect = env.executeAction(agentName, TaiyoEnvironment.actReconnectLoads as Structure)
-        assertTrue(resReconnect)
-        assertFalse(model.house.areLoadsDisconnected)
+        val afterOk = GuiApp.triggerUpdate
+        assertFalse(act("azione_inesistente"))
+        assertEquals(afterOk, GuiApp.triggerUpdate)
     }
 
     @Test
-    fun `test azione activate_island_mode scollega la casa dalla rete`() {
-        val model = GuiApp.sharedModel
-        val result = env.executeAction(agentName, TaiyoEnvironment.actActivateIslandMode as Structure)
-
-        assertTrue(result)
-        assertFalse(model.house.isGridConnected)
-    }
-
-    @Test
-    fun `test cambio modalita operativa set_selling_mode set_balanced_mode set_direct_mode`() {
-        val model = GuiApp.sharedModel
-
-        env.executeAction(agentName, TaiyoEnvironment.actSetSellingMode as Structure)
+    fun `test cambio modalita operativa BALANCED ECO SELLING`() {
+        act("set_selling_mode")
         assertEquals(SELLING, model.mode)
 
-        env.executeAction(agentName, TaiyoEnvironment.actSetDirectMode as Structure)
-        assertEquals(DIRECT, model.mode)
+        act("set_eco_mode")
+        assertEquals(ECO, model.mode)
 
-        env.executeAction(agentName, TaiyoEnvironment.actSetBalancedMode as Structure)
+        act("set_balanced_mode")
         assertEquals(BALANCED, model.mode)
     }
 
+    // Weather and PV production
+
     @Test
-    fun `test azioni auto elettrica pause e resume charging`() {
-        val model = GuiApp.sharedModel
+    fun `test change_weather aggiorna il meteo, lo espone all'agente weather e rifiuta valori invalidi`() {
+        assertTrue(act("change_weather", ASSyntax.createAtom("foggy")))
+        assertEquals(WeatherStatus.FOGGY, model.weather.status)
+        assertTrue(has("weather", "weather_status(foggy)"))
 
-        env.executeAction(agentName, TaiyoEnvironment.actPauseEvCharging as Structure)
-        assertFalse(model.car.isCharging)
+        assertTrue(act("change_weather", ASSyntax.createAtom("foggy")), "Ripetere lo stesso valore deve riuscire")
 
-        env.executeAction(agentName, TaiyoEnvironment.actResumeEvCharging as Structure)
-        assertTrue(model.car.isCharging)
+        assertFalse(act("change_weather", ASSyntax.createAtom("snowy")))
+        assertEquals(WeatherStatus.FOGGY, model.weather.status)
     }
 
     @Test
-    fun `test azione force_grid_charging attiva la ricarica dell auto`() {
-        val model = GuiApp.sharedModel
-        env.executeAction(agentName, TaiyoEnvironment.actPauseEvCharging as Structure)
-
-        val result = env.executeAction(agentName, TaiyoEnvironment.actForceGridCharging as Structure)
-        assertTrue(result)
-        assertTrue(model.car.isCharging)
-    }
-
-    @Test
-    fun `test azioni batteria standby azzera il flusso corrente`() {
-        val model = GuiApp.sharedModel
-        model.currentBatteryFlow = 3.5
-
-        val result = env.executeAction(agentName, TaiyoEnvironment.actBatteryStandby as Structure)
-        assertTrue(result)
-        assertEquals(0.0, model.currentBatteryFlow)
-    }
-
-    @Test
-    fun `test azioni pannelli standby azzera la produzione corrente`() {
-        val model = GuiApp.sharedModel
-        model.currentPvFlow = 4.2
-
-        val result = env.executeAction(agentName, TaiyoEnvironment.actPanelStandby as Structure)
-        assertTrue(result)
+    fun `test produce_power e' zero con pannelli in standby e riparte dopo panel_resume`() {
+        assertTrue(act("panel_standby"))
+        assertTrue(act("produce_power"))
         assertEquals(0.0, model.currentPvFlow)
+
+        assertTrue(act("panel_resume"))
+        assertTrue(act("produce_power"))
+        assertTrue(model.currentPvFlow in 0.0..model.panels.maxPowerKw)
+        assertTrue(model.currentPvFlow > 0.0)
     }
 
     @Test
-    fun `test percezioni house_grid per rete connessa e modalita operativa`() {
-        val model = GuiApp.sharedModel
-        model.mode = BALANCED
-        model.house.reconnectToGrid()
-        model.house.resolveInternalBlackout()
+    fun `test set_efficiency_factor e' limitato tra 0 e 1`() {
+        assertTrue(act("set_efficiency_factor", ASSyntax.createNumber(-2.0)))
+        assertTrue(act("produce_power"))
+        assertEquals(0.0, model.currentPvFlow, "Un fattore negativo vale 0")
 
-        print(env.consultPercepts("house_grid"))
-        env.updateAgentPercepts()
+        assertTrue(act("set_efficiency_factor", ASSyntax.createNumber(5.0)))
+        repeat(5) {
+            assertTrue(act("produce_power"))
+            assertTrue(model.currentPvFlow <= model.panels.maxPowerKw, "Fattore > 1 non limitato")
+        }
 
-        val percepts = env.consultPercepts("house_grid")
-        assertNotNull(percepts, "La lista percezioni di house_grid non deve essere null")
-        assertTrue(percepts.contains(TaiyoEnvironment.gridConnected), "Deve percepire grid_connected")
-        assertTrue(
-            percepts.contains(Literal.parseLiteral("system_mode(balanced)")),
-            "Deve percepire system_mode(balanced)"
-        )
-        print(percepts)
+        assertFalse(act("set_efficiency_factor", ASSyntax.createAtom("alto")), "Argomento non numerico")
+    }
+
+    // Car and trips
+
+    @Test
+    fun `test ciclo plug_in_car, trip_requested, unplug_car`() {
+        assertTrue(act("plug_in_car"))
+        assertTrue(model.car.isPluggedIn)
+
+        assertTrue(act("trip_requested"))
+        assertTrue(model.car.tripRequested)
+
+        assertTrue(act("unplug_car"))
+        assertFalse(model.car.isPluggedIn)
+        assertFalse(model.car.isCharging)
     }
 
     @Test
-    fun `test percezione blackout_active su house_grid durante blackout`() {
-        val model = GuiApp.sharedModel
-        model.house.triggerInternalBlackout()
+    fun `test simulate_trip azzera la richiesta e consuma solo ad auto scollegata`() {
+        model.car.requestTrip()
+        val before = model.car.currentChargeKwh
+        assertTrue(act("simulate_trip"))
+        assertFalse(model.car.tripRequested)
+        assertTrue(model.car.currentChargeKwh <= before)
 
-        env.updateAgentPercepts()
+        model.car.plugIn()
+        model.car.requestTrip()
+        val pluggedCharge = model.car.currentChargeKwh
+        assertTrue(act("simulate_trip"))
+        assertFalse(model.car.tripRequested)
+        assertEquals(pluggedCharge, model.car.currentChargeKwh, "Collegata non consuma")
+    }
 
-        val percepts = env.consultPercepts("house_grid")
-        assertNotNull(percepts)
-        assertTrue(percepts.contains(TaiyoEnvironment.blackoutActive), "Deve percepire blackout_active")
-        assertFalse(percepts.contains(TaiyoEnvironment.gridConnected), "Non deve percepire grid_connected")
-        print(percepts)
+    // update_battery: per-tick physics
+
+    @Test
+    fun `test update_battery fa avanzare il tick di uno`() {
+        val before = model.timeStep
+
+        assertTrue(act("update_battery"))
+
+        assertEquals(before + 1, model.timeStep)
     }
 
     @Test
-    fun `test percezione overload_risk su house_grid se prelievo elevato con auto in carica`() {
-        val model = GuiApp.sharedModel
-        model.currentGridFlow = -3.5
-        model.car.isCharging = true
-
-        env.updateAgentPercepts()
-
-        val percepts = env.consultPercepts("house_grid")
-        assertNotNull(percepts)
-        assertTrue(
-            percepts.contains(Literal.parseLiteral("overload_risk")),
-            "Deve percepire overload_risk quando si supera il limite"
-        )
-        print(percepts)
-    }
-
-    @Test
-    fun `test percezioni car per auto collegata scollegata e soc`() {
-        val model = GuiApp.sharedModel
-
-        model.car.isPluggedIn = false
-        env.updateAgentPercepts()
-        var percepts = env.consultPercepts("car")
-        assertNotNull(percepts)
-        assertTrue(percepts.contains(Literal.parseLiteral("car_unplugged")))
-
-        model.car.isPluggedIn = true
-        env.updateAgentPercepts()
-        percepts = env.consultPercepts("car")
-        assertNotNull(percepts)
-        assertTrue(percepts.contains(Literal.parseLiteral("car_plugged_in")))
-        assertTrue(
-            percepts.contains(
-                ASSyntax.createLiteral("car_soc", ASSyntax.createNumber(model.car.soc.toDouble()))
-            ),
-            "Deve trasmettere il SoC attuale dell'auto"
-        )
-    }
-
-    @Test
-    fun `test percezioni battery per stato di carica e direzione flusso`() {
-        val model = GuiApp.sharedModel
-        model.currentBatteryFlow = 2.0
-        env.updateAgentPercepts()
-
-        val percepts = env.consultPercepts("battery")
-        assertNotNull(percepts)
-        assertTrue(
-            percepts.contains(Literal.parseLiteral("battery_flow(charging)")),
-            "Flusso > 0.1 deve generare battery_flow(charging)"
-        )
-        assertTrue(
-            percepts.contains(
-                ASSyntax.createLiteral("battery_soc", ASSyntax.createNumber(model.battery.soc.toDouble()))
-            )
-        )
-    }
-
-    @Test
-    fun `test percezioni panels per immissione totale in modalita SELLING`() {
-        val model = GuiApp.sharedModel
+    fun `test update_battery in SELLING senza PV l'auto collegata non carica`() {
         model.mode = SELLING
+        model.car.plugIn()
+        model.currentPvFlow = 0.0
+        val before = model.car.currentChargeKwh
 
-        env.updateAgentPercepts()
+        assertTrue(act("update_battery"))
 
-        val percepts = env.consultPercepts("panels")
-        assertNotNull(percepts)
-        assertTrue(
-            percepts.contains(Literal.parseLiteral("pv_flow(full_grid_injection)")),
-            "In modalità SELLING i pannelli devono percepire full_grid_injection"
-        )
+        assertEquals(0.0, model.house.evChargerKw)
+        assertEquals(before, model.car.currentChargeKwh)
     }
 
     @Test
-    fun `test percezioni weather inviate all agente weather`() {
-        val model = GuiApp.sharedModel
+    fun `test update_battery rispetta gli override di ricarica EV (pausa e forzata)`() {
+        model.car.plugIn()
+        model.currentPvFlow = 6.0
 
-        env.updateAgentPercepts()
+        act("pause_ev_charging")
+        assertTrue(act("update_battery"))
+        assertEquals(0.0, model.house.evChargerKw, "In pausa l'EV non assorbe")
 
-        val percepts = env.consultPercepts("weather")
-        assertNotNull(percepts)
-        val expectedLiteral = ASSyntax.createLiteral(
-            "weather_status",
-            ASSyntax.createAtom(model.weather.status.name.lowercase())
-        )
-        assertTrue(percepts.contains(expectedLiteral), "L'agente deve ricevere il meteo corrente")
+        model.currentPvFlow = 0.0
+        act("force_grid_charging")
+        assertTrue(act("update_battery"))
+        assertEquals(model.car.maxChargePowerKw, model.house.evChargerKw, "Forzata: potenza massima anche senza PV")
+    }
+
+    @Test
+    fun `test update_battery con batteria in bypass non la muove e il surplus va in rete`() {
+        act("battery_bypass")
+        model.currentPvFlow = 6.0
+        val charge = model.battery.currentChargeKw
+        val injected = model.totalGridInjected
+
+        assertTrue(act("update_battery"))
+
+        assertEquals(charge, model.battery.currentChargeKw)
+        assertEquals(0.0, model.currentBatteryFlow)
+        assertTrue(model.totalGridInjected > injected)
+    }
+
+    // Percepts
+
+    @Test
+    fun `test percezioni house_grid per rete, modalita, blackout e isola`() {
+        assertTrue(has("house_grid", "grid_connected"))
+        assertTrue(has("house_grid", "system_mode(balanced)"))
+
+        act("set_eco_mode")
+        assertTrue(has("house_grid", "system_mode(eco)"))
+
+        act("trigger_blackout")
+        assertTrue(has("house_grid", "blackout_active"))
+        assertFalse(has("house_grid", "grid_connected"))
+        act("resolve_blackout")
+
+        act("activate_island_mode")
+        assertFalse(has("house_grid", "grid_connected"), "In isola non percepisce la rete")
+        assertFalse(has("house_grid", "blackout_active"))
+    }
+
+    @Test
+    fun `test overload_risk scatta solo sotto -2_9 kW con auto in carica`() {
+        model.car.isCharging = true
+        model.currentGridFlow = -2.9
+        assertFalse(has("house_grid", "overload_risk"), "Soglia stretta")
+
+        model.currentGridFlow = -3.5
+        assertTrue(has("house_grid", "overload_risk"))
+
+        model.car.isCharging = false
+        assertFalse(has("house_grid", "overload_risk"), "Senza auto in carica nessun rischio")
+    }
+
+    @Test
+    fun `test percezioni car scollegata e collegata con soc`() {
+        assertTrue(has("car", "car_unplugged"))
+        assertFalse(hasFunctor("car", "car_soc"))
+
+        model.car.plugIn()
+        assertTrue(has("car", "car_plugged_in"))
+        assertEquals(model.car.soc.toDouble(), numberOf("car", "car_soc"))
+
+        model.car.requestTrip()
+        assertTrue(has("car", "trip_requested"))
+    }
+
+    @Test
+    fun `test battery_flow usa una banda morta di 0_1 kW`() {
+        model.currentBatteryFlow = 0.1
+        assertTrue(has("battery", "battery_flow(idle)"))
+        model.currentBatteryFlow = 0.11
+        assertTrue(has("battery", "battery_flow(charging)"))
+        model.currentBatteryFlow = -0.1
+        assertTrue(has("battery", "battery_flow(idle)"))
+        model.currentBatteryFlow = -0.11
+        assertTrue(has("battery", "battery_flow(discharging)"))
+    }
+
+    @Test
+    fun `test pv_flow dei pannelli nei quattro rami di instradamento`() {
+        model.mode = SELLING
+        assertTrue(has("panels", "pv_flow(full_grid_injection)"))
+
+        model.mode = BALANCED
+        model.currentPvFlow = 0.0
+        assertTrue(has("panels", "pv_flow(high_load_all_sources_to_house)"))
+
+        model.currentPvFlow = 100.0
+        setBatteryCharge(model.battery.capacityKw / 2)
+        assertTrue(has("panels", "pv_flow(combined_distribution)"))
+
+        setBatteryCharge(model.battery.capacityKw)
+        assertTrue(has("panels", "pv_flow(battery_full_surplus_to_grid)"))
     }
 }
