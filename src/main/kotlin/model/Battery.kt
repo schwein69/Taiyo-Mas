@@ -1,28 +1,19 @@
 package model
 
-/**
- * Rappresenta il contratto per la gestione del sistema di accumulo (batteria)
- * all'interno del sistema TAIYO-MAS.
- */
+/** Contract for the home battery (energy storage). */
 interface Battery {
-    /** Capacità massima di accumulo della batteria. */
+    /** Maximum storage capacity. */
     val capacityKw: Double
 
-    /** Carica energetica attuale accumulata nella batteria. */
+    /** Energy currently stored. */
     val currentChargeKw: Double
 
-    /** Stato di carica (State of Charge) espresso in percentuale (0-100%). */
+    /** State of charge as an integer percentage (0-100). */
     val soc: Int
 
-    /**
-     * Scarica la batteria di una quantità specificata di energia.
-     * @param amountKw Quantità di energia da prelevare.
-     */
+    /** Removes up to [amountKw] of energy; never goes below 0. */
     fun discharge(amountKw: Double)
 
-    /**
-     * Carica la batteria di una quantità specificata di energia.
-     * @param amountKw Quantità di energia da immettere.
-     */
+    /** Adds up to [amountKw] of energy; never exceeds [capacityKw]. */
     fun charge(amountKw: Double)
 }

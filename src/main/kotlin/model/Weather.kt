@@ -1,8 +1,6 @@
 package model
 
-/**
- * Rappresenta i possibili stati climatici supportati dalla simulazione.
- */
+/** Weather conditions supported by the simulation. */
 enum class WeatherStatus {
     SUNNY,
     NIGHT,
@@ -10,12 +8,8 @@ enum class WeatherStatus {
     RAINY
 }
 
-/**
- * Interfaccia che definisce il contratto per la gestione dello stato meteo
- * e dei suoi effetti sui componenti del sistema TAIYO-MAS.
- */
+/** Contract for the weather state of the TAIYO-MAS system. */
 interface Weather {
-    /** Lo stato climatico corrente del sistema. */
+    /** Current weather condition. */
     var status: WeatherStatus
 }
-

@@ -213,7 +213,11 @@ class TaiyoEnvironment : Environment() {
             actRequestTrip.functor -> result = try { model.car.requestTrip(); true } catch (_: Exception) { false }
             actPlugInCar.functor -> result = try { model.car.plugIn(); true } catch (_: Exception) { false }
             actTriggerBlackout.functor -> result = try { model.house.triggerInternalBlackout(); true } catch (_: Exception) { false }
-            actResolveBlackout.functor -> result = try { model.house.resolveInternalBlackout(); true } catch (_: Exception) { false }
+            actResolveBlackout.functor -> result = try {
+                model.house.resolveInternalBlackout()
+                model.house.reconnectToGrid()
+                true
+            } catch (_: Exception) { false }
 
             else -> {
                 System.err.println("Unknown action: $action by agent $agName")

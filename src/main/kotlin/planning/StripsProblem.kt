@@ -1,7 +1,11 @@
 package planning
 
+/** A STRIPS planning problem: start state, goal and the actions the planner may use. */
 data class StripsProblem(
+    /** Propositions true at the start. */
     val initialState: Set<Proposition>,
+    /** Propositions that must hold at the end. */
     val goalState: Set<Proposition>,
-    val domain: Set<StripsAction> // L'insieme delle azioni applicabili per questo specifico problema
+    /** Actions applicable to this problem. */
+    val domain: Set<StripsAction>
 )
