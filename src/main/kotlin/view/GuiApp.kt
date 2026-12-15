@@ -38,7 +38,7 @@ fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
         title = "TAIYO-MAS Smart Home Dashboard",
-        state = WindowState(size = DpSize(800.dp, 800.dp))
+        state = WindowState(size = DpSize(1100.dp, 820.dp))
     ) {
         TaiyoDashboard()
     }

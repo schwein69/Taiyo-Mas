@@ -94,7 +94,7 @@ tripDecisionChance(R) :- .random(R).
 
 // Reactions to other agents' messages
 
-+grid_status(G)[source(A)]
++grid_status(G)[source(A)] : A \== self
     <-  -grid_status(_)[source(A)];
         if (not grid_status(G)) {
             -grid_status(_);

@@ -34,7 +34,7 @@ current_mode(balanced).
 +battery_flow(discharging) <- .print("Flusso: IN SCARICA.").
 +battery_flow(idle)        <- .print("Flusso: FERMO.").
 
-+grid_status(G)[source(A)]
++grid_status(G)[source(A)] : A \== self
     <-  -grid_status(_)[source(A)];
         if (not grid_status(G)) {
             -grid_status(_);
