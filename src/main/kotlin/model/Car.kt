@@ -32,7 +32,7 @@ interface Car {
     /** Charges for [deltaTimeHours] at [powerKw], capped by [maxChargePowerKw] and the battery capacity. No-op if unplugged. */
     fun charge(powerKw: Double, deltaTimeHours: Double)
 
-    /** Performs a trip, consuming a random amount of energy. No-op while plugged in. */
+    /** Simulates a trip: consumes energy proportional to a random distance. No-op while plugged in. */
     fun drive()
 
     /** Flags that a trip is requested. */

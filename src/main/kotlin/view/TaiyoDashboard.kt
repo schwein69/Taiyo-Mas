@@ -2,8 +2,6 @@ package view
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
 import androidx.compose.runtime.Composable
@@ -24,29 +22,12 @@ fun TaiyoDashboard() {
                 Box(modifier = Modifier.fillMaxWidth().height(8.dp).background(EcoColors.Yellow))
 
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     HeaderBar(model)
-                    KpiRow(model)
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            PanelsCard(model)
-                            BatteryCard(model)
-                            CarCard(model)
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            HouseGridCard(model)
-                            SystemStatusCard(model)
-                        }
-                    }
+                    EnergyFlowDiagram(model, Modifier.weight(1f))
+                    TotalsBar(model)
                 }
             }
         }

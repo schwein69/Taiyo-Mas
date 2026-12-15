@@ -16,6 +16,12 @@ class CarImpl(
     override val maxChargePowerKw: Double = 7.4
 ) : Car {
 
+    private companion object {
+        const val MIN_TRIP_KM = 10.0
+        const val MAX_TRIP_KM = 150.0
+        const val CONSUMPTION_KWH_PER_KM = 0.18
+    }
+
     /** True while charging; set by [charge], cleared by [unplug]. */
     override var isCharging: Boolean by mutableStateOf(false)
 
@@ -55,10 +61,11 @@ class CarImpl(
         currentChargeKwh = (currentChargeKwh + energyAdded).coerceAtMost(batteryCapacityKwh)
     }
 
-    /** Consumes a random 1 kWh to full-capacity amount, never below 0. No-op while plugged in. */
+    /** Consumes a random trip (10-150 km at 0.18 kWh/km), never below 0. No-op while plugged in. */
     override fun drive() {
         if (!isPluggedIn) {
-            val energyUsedKwh = Random.nextDouble(1.0, batteryCapacityKwh)
+            val tripKm = Random.nextDouble(MIN_TRIP_KM, MAX_TRIP_KM)
+            val energyUsedKwh = tripKm * CONSUMPTION_KWH_PER_KM
             currentChargeKwh = (currentChargeKwh - energyUsedKwh).coerceAtLeast(0.0)
         }
     }

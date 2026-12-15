@@ -364,7 +364,10 @@ class TaiyoEnvironment : Environment() {
                 SELLING -> 0.0
             }
 
-            model.house.balanceEvCharging(model.currentPvFlow, secondarySourceKw, model.car.isPluggedIn)
+            // A plugged-in car that is not charging (e.g. SoC >= 80%) must not draw power.
+            model.house.balanceEvCharging(
+                model.currentPvFlow, secondarySourceKw, model.car.isPluggedIn && model.car.isCharging
+            )
 
             when (evChargeOverride) {
                 EvChargeOverride.PAUSED -> {
@@ -380,7 +383,9 @@ class TaiyoEnvironment : Environment() {
                 }
                 EvChargeOverride.FORCE_CHARGE -> {
                     model.car.isCharging = true
-                    model.house.evChargerKw = model.car.maxChargePowerKw
+                    model.house.balanceEvCharging(
+                        model.currentPvFlow, model.house.contractualGridPowerKw, true
+                    )
                 }
                 EvChargeOverride.NORMAL -> {}
             }

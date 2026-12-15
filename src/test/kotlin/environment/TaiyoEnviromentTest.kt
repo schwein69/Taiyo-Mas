@@ -210,7 +210,7 @@ class TaiyoEnvironmentTest {
         model.currentPvFlow = 0.0
         act("force_grid_charging")
         assertTrue(act("update_battery"))
-        assertEquals(model.car.maxChargePowerKw, model.house.evChargerKw, "Forzata: potenza massima anche senza PV")
+        assertTrue(model.house.evChargerKw <= model.house.contractualGridPowerKw, "Forzata: mai oltre il limite della rete")
     }
 
     @Test
