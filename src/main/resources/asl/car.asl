@@ -64,7 +64,7 @@ tripDecisionChance(R) :- .random(R).
         !do_action(unplug_car_for_trip).
 
 
-// ===== Battery level thresholds: critical < 15% | low 15-79% | ok >= 80% =====
+// Battery level: critical < 15% | low 15-79% | ok >= 80%
 
 +car_soc(V) : V < 15 & not charge_level(critical)
     <-  -charge_level(_);
@@ -92,7 +92,7 @@ tripDecisionChance(R) :- .random(R).
     <-  true.
 
 
-// ===== Reactions to other agents' messages =====
+// Reactions to other agents' messages
 
 +grid_status(G)[source(A)]
     <-  -grid_status(_)[source(A)];
@@ -128,7 +128,7 @@ tripDecisionChance(R) :- .random(R).
         }.
 
 
-// ===== Internal decision logic =====
+// Internal decision logic
 
 +!check_charging : car_soc(_) & charge_level(V) & V \== low
     <- .print("Nessuna ricarica necessaria: SoC non nella fascia che la richiede.").
@@ -147,20 +147,20 @@ tripDecisionChance(R) :- .random(R).
     <-  true.
 
 
-// ===== Hardware actions =====
+// Hardware actions
 
 +!do_action(start_charging)
-    <- .print("[Hardware] Attivazione ricarica auto");
+    <- .print("Attivazione ricarica auto");
        resume_ev_charging;
        .send(house_grid, tell, car_charging_status(charging)).
 
 +!do_action(stop_charging)
-    <- .print("[Hardware] Sospensione ricarica auto");
+    <- .print("Sospensione ricarica auto");
        pause_ev_charging;
        .send(house_grid, tell, car_charging_status(paused)).
 
 +!do_action(unplug_car)
-    <- .print("[Hardware] Scollegamento automatico dell'auto (ricarica all'80% completata)");
+    <- .print("Scollegamento automatico dell'auto (ricarica all'80% completata)");
        unplug_car.
 
 +!do_action(unplug_car_for_trip)
@@ -168,9 +168,9 @@ tripDecisionChance(R) :- .random(R).
        unplug_car.
 
 +!do_action(simulate_trip)
-    <- .print("[Hardware] Simulazione viaggio in corso, consumo batteria auto.");
+    <- .print("Simulazione viaggio in corso, consumo batteria auto.");
        simulate_trip.
 
 +!do_action(reset_ev_override)
-    <- .print("[Hardware] Nessuna auto collegata: reset stato ricarica.");
+    <- .print("Nessuna auto collegata: reset stato ricarica.");
        reset_ev_override.

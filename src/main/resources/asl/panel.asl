@@ -14,7 +14,7 @@ panel_cleanliness(clean).
 
 +!evaluate_weather_impact : current_weather(night)
     <-  if (inverter_state(active)) {
-            .print("È notte: produzione nulla. Metto l'inverter in STANDBY.");
+            .print("È notte: produzione nulla. Metto inverter in STANDBY.");
             -inverter_state(_);
             +inverter_state(standby);
             !do_action(panel_standby);

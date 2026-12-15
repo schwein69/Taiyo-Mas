@@ -46,9 +46,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
 +!build_world_state(State)
     <-  .findall(Fact, world_fact(Fact), State).
 
-/* =========================================================
-   SYSTEM MODE SELECTION
-   ========================================================= */
+/* SYSTEM MODE SELECTION */
 
 @[atomic]
 +!evaluate_system_mode
@@ -85,9 +83,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
             !execute_plan(Plan);
         }.
 
-/* =========================================================
-   CAR CHARGING STATUS SYNC
-   ========================================================= */
+/* CAR CHARGING STATUS SYNC */
 
 +car_charging_status(charging)[source(car)] : not car(charging)
     <-  -car(_);
@@ -101,9 +97,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
         .print("L'agente car conferma: ricarica sospesa.");
         !evaluate_system_mode.
 
-/* =========================================================
-   BLACKOUT / GRID RESTORE
-   ========================================================= */
+/* BLACKOUT / GRID RESTORE */
 
 @[atomic]
 +blackout_active
@@ -138,9 +132,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
             .broadcast(tell, grid_status(connected));
         }.
 
-/* =========================================================
-   OVERLOAD RISK
-   ========================================================= */
+/* OVERLOAD RISK */
 
 @[atomic]
 +overload_risk : car(charging)
@@ -164,9 +156,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
         -car(_);
         +car(charging).
 
-/* =========================================================
-   BATTERY STATUS SYNC
-   ========================================================= */
+/* BATTERY STATUS SYNC */
 
 @[atomic]
 +battery_status(S)[source(A)]
@@ -181,9 +171,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
             !evaluate_system_mode;
         }.
 
-/* =========================================================
-   WEATHER
-   ========================================================= */
+/* WEATHER */
 
 +weather_status(W)[source(weather)]
     <-  -weather_status(_)[source(weather)];
@@ -191,9 +179,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
         +current_weather(W);
         !evaluate_system_mode.
 
-/* =========================================================
-   PLAN EXECUTION
-   ========================================================= */
+/* PLAN EXECUTION */
 
 +!execute_plan([]).
 
@@ -269,9 +255,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
 +!do_action(Other)
     <- .print("AVVISO: azione '", Other, "' non gestita localmente, ignorata.").
 
-/* =========================================================
-   OPERATING MODE LOOP-BACK
-   ========================================================= */
+/* OPERATING MODE LOOP-BACK */
 
 +system_mode(balanced) : active_mode(M) & M \== balanced
     <-  -active_mode(_);
@@ -291,9 +275,7 @@ world_fact(priority_charge_active) :- priority_charge(active).
         .print("STRATEGIA CONFERMATA: SELLING.");
         .broadcast(tell, operation_mode(selling)).
 
-/* =========================================================
-   REQUESTS FROM OTHER AGENTS
-   ========================================================= */
+/* REQUESTS FROM OTHER AGENTS */
 
 @[atomic]
 +!force_ev_charge[source(car)]

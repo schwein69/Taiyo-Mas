@@ -3,8 +3,16 @@ package planning
 import java.util.LinkedList
 import java.util.Queue
 
+/** Breadth-first STRIPS planner: returns a shortest plan, if one exists. */
 class StripsPlanner {
 
+    /**
+     * Searches forward from the initial state, applying every action whose preconditions hold
+     * (remove delete effects, then add add_effects) and skipping states already visited.
+     *
+     * @return the shortest action sequence reaching the goal (empty if already satisfied),
+     *         or null if the goal is unreachable.
+     */
     fun plan(problem: StripsProblem): List<StripsAction>? {
         val queue: Queue<Pair<Set<Proposition>, List<StripsAction>>> = LinkedList()
         val visited = mutableSetOf<Set<Proposition>>()
@@ -15,12 +23,12 @@ class StripsPlanner {
         while (queue.isNotEmpty()) {
             val (currentState, currentPlan) = queue.poll()
 
-            // Controllo del Goal
+            // Goal check
             if (currentState.containsAll(problem.goalState)) {
                 return currentPlan
             }
 
-            // Esplorazione del dominio
+            // Expand applicable actions
             for (action in problem.domain) {
                 if (currentState.containsAll(action.preconditions)) {
                     val nextState = currentState.toMutableSet()
